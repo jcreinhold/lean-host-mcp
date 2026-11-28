@@ -58,14 +58,14 @@ it starts. The [tool catalog](docs/tool-catalog.md) gives every tool and reply.
 
 | Component | Version |
 | --- | --- |
-| `lean-host-mcp` and `lean-host-mcp-worker` | 0.19.1 |
-| `lean-rs` and `lean-toolchain` | 0.13.0 |
-| `lean-semantic-search` | 0.10.0 |
+| `lean-host-mcp` and `lean-host-mcp-worker` | 0.20.0 |
+| `lean-rs` and `lean-toolchain` | 0.14.0 |
+| `lean-semantic-search` | 0.11.0 |
 | Worker protocol | 15 |
 | Lean | 4.30.0 through 4.36.0 |
 
 Upgrade the server and its workers together: the server refuses a worker whose protocol differs from its own, and
-`install` replaces a worker that another release built ([upgrading](docs/operations.md#upgrading-to-019)). The supported
+`install` replaces a worker that another release built ([upgrading](docs/operations.md#upgrading-to-020)). The supported
 Lean releases are `lean_toolchain::SUPPORTED_TOOLCHAINS`, from
 [`lean-rs-abi`](https://github.com/jcreinhold/lean-rs/blob/main/crates/lean-rs-abi/src/supported.rs); the server and
 `install-worker` refuse a numbered pin outside it and name the nearest supported release. Wider support starts in

@@ -84,14 +84,14 @@ allow = []
 # every version below the line we build against makes `cargo deny check` name
 # the stale crate instead. Raise the floor with each lean-rs 0.x bump.
 deny = [
-  { name = "lean-rs", version = "<0.12" },
-  { name = "lean-rs-abi", version = "<0.12" },
-  { name = "lean-rs-host", version = "<0.12" },
-  { name = "lean-rs-sys", version = "<0.12" },
-  { name = "lean-rs-worker-child", version = "<0.12" },
-  { name = "lean-rs-worker-parent", version = "<0.12" },
-  { name = "lean-rs-worker-protocol", version = "<0.12" },
-  { name = "lean-toolchain", version = "<0.12" },
+  { name = "lean-rs", version = "<0.14" },
+  { name = "lean-rs-abi", version = "<0.14" },
+  { name = "lean-rs-host", version = "<0.14" },
+  { name = "lean-rs-sys", version = "<0.14" },
+  { name = "lean-rs-worker-child", version = "<0.14" },
+  { name = "lean-rs-worker-parent", version = "<0.14" },
+  { name = "lean-rs-worker-protocol", version = "<0.14" },
+  { name = "lean-toolchain", version = "<0.14" },
 ]
 
 # Certain crates/versions that will be skipped when doing duplicate detection.

@@ -238,37 +238,20 @@ server whose parent changed, the listing suggests `kill -TERM <pid>` for that ex
 
 ## Upgrade
 
-### Upgrading to 0.19
+### Upgrading to 0.20
 
-A 0.19 server and its worker upgrade together, with lean-rs 0.13, lean-semantic-search 0.10 and worker protocol 15.
+A 0.20 server and its worker upgrade together, with lean-rs 0.14, lean-semantic-search 0.11 and worker protocol 15. The
+tools, the configuration and the CLI do not change.
 
-1. Stop the server and any build on the project. A 0.19 server, and `install`, refuse to start while a 0.18 server holds
+1. Stop the server and any build on the project. A 0.20 server, and `install`, refuse to start while a 0.19 server holds
    the store.
 2. Run `lean-host-mcp install --lake-root PROJECT` with the new binary. It builds a worker in a new generation, since
    another release built the old one, and builds the new proof-search runtime into a new entry in the store's
    `semantic-runtimes/`; the old entry stays there unused. Use `install-worker` for a worker installed on its own.
-3. Run `lean-host-mcp config check --lake-root PROJECT`. A config file that does not parse now stops the server at
-   startup, where 0.18 served with the defaults.
-4. Start the server again. Its first call asks Lake for the import roots, about 0.3 s on a small project, and the server
-   asks again after each change to the lakefile, the toolchain pin or the manifest. A change that alters the roots
-   replaces the worker on the next call, and while Lake cannot load the workspace, a call that needs a worker fails with
-   Lake's error.
+3. Start the server again.
 
-Clients:
-
-- `lean_compatibility` is gone, so call `lean_status` with `include: ["worker"]` and read `data.worker.compatibility`.
-- A client that lists trust statuses should add `unknown_import`.
-- Proof search candidates lose `score`. They come with exact name matches first, then the semantic hits in rank order,
-  then the other declaration-search rows.
-- Once abnormal worker restarts reach `runtime.worker_restart_limit` within the window, the worker stays down: calls
-  fail with a retryable `runtime_unavailable` whose `details.retry_after_millis` says how long to wait, and
-  `lean_status` reports `data.worker.restart_retry_after_millis`.
-- Restart causes take lean-rs's names: `rss_post_job` is now `rss_ceiling`, `rss_hard_limit_exceeded` is
-  `rss_hard_limit`, and `child_exit`, `session_missing`, `request_failed` and `start_failed` appear by name instead of
-  as `worker_internal`.
-- A restart before a call no longer taints its verdict; only a restart that left the call unfinished does.
-- `lean_status` project rows for `olean` and `ilean` read `unknown` until Lake has named the import roots since the
-  server started or the Lake configuration changed.
+In Rust, `lean-host-mcp-worker`'s `Deployment` now holds the lean-rs 0.14 `LeanWorkerPreparedHostArtifacts`, so code
+that uses it must build against lean-rs 0.14.
 
 ### Installing workers
 

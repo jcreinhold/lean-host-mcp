@@ -9,6 +9,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-11-28
+
+### Breaking
+
+- Build against lean-rs 0.14.0 and lean-semantic-search 0.11.0, with worker protocol 15. The tools, the configuration
+  and the CLI do not change. In the library, `lean-host-mcp-worker`'s `Deployment` holds the lean-rs 0.14
+  `LeanWorkerPreparedHostArtifacts`. Upgrade the server and its workers together; `install` replaces a worker that 0.19
+  built, prepares the host artifacts again and builds a new proof-search runtime. See
+  [upgrading to 0.20](https://github.com/jcreinhold/lean-host-mcp/blob/v0.20.0/docs/operations.md#upgrading-to-020).
+
 ## [0.19.1] - 2026-11-28
 
 ### Fixed
@@ -1204,7 +1214,8 @@ Version 0.16.0 stopped in CI before publication. This release includes its chang
 
 - Pre-1.0: minor versions may carry breaking changes; patch releases stay compatible.
 
-[Unreleased]: https://github.com/jcreinhold/lean-host-mcp/compare/v0.19.1...HEAD
+[Unreleased]: https://github.com/jcreinhold/lean-host-mcp/compare/v0.20.0...HEAD
+[0.20.0]: https://github.com/jcreinhold/lean-host-mcp/compare/v0.19.1...v0.20.0
 [0.19.1]: https://github.com/jcreinhold/lean-host-mcp/compare/v0.19.0...v0.19.1
 [0.19.0]: https://github.com/jcreinhold/lean-host-mcp/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/jcreinhold/lean-host-mcp/compare/v0.17.0...v0.18.0
