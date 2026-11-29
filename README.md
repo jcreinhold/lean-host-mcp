@@ -58,7 +58,7 @@ it starts. The [tool catalog](docs/tool-catalog.md) gives every tool and reply.
 
 | Component | Version |
 | --- | --- |
-| `lean-host-mcp` and `lean-host-mcp-worker` | 0.20.0 |
+| `lean-host-mcp` and `lean-host-mcp-worker` | 0.21.0 |
 | `lean-rs` and `lean-toolchain` | 0.15.0 |
 | `lean-semantic-search` | 0.12.0 |
 | Worker protocol | 15 |
