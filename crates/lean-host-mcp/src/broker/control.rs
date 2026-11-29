@@ -335,18 +335,18 @@ mod tests {
         let access = MaintenanceAccess::new(&broker.inner);
         let original = crate::runtime_compatibility::ExpectedContract::compiled()?;
         assert_eq!(
-            MaintenanceAccess::native_contract("leanprover/lean4:v4.35.0")?,
+            MaintenanceAccess::native_contract("leanprover/lean4:v4.36.0")?,
             Some(original.clone())
         );
-        let (instance, saved) = access.bind_native_contract("leanprover/lean4:v4.35.0", &original)?;
+        let (instance, saved) = access.bind_native_contract("leanprover/lean4:v4.36.0", &original)?;
         assert_eq!(instance, broker.instance_id());
         assert_eq!(saved, original);
         let mut changed = original.clone();
         changed
             .required_host_bindings
             .insert("verify_declaration_batch".into(), "b".repeat(64));
-        assert!(access.bind_native_contract("v4.35.0", &changed).is_err());
-        assert_eq!(MaintenanceAccess::native_contract("v4.35.0")?, Some(original));
+        assert!(access.bind_native_contract("v4.36.0", &changed).is_err());
+        assert_eq!(MaintenanceAccess::native_contract("v4.36.0")?, Some(original));
         let status = broker.runtime_status();
         assert_eq!(status.pool.occupied_slots, 0);
         assert_eq!(status.pool.outstanding_jobs, 0);
@@ -354,8 +354,8 @@ mod tests {
         drop(broker);
         // Static requirements authorize no dispatch and remain available during
         // startup/retirement without retaining an otherwise finished broker.
-        assert_eq!(MaintenanceAccess::native_contract("v4.35.0")?, Some(saved.clone()));
-        assert!(access.bind_native_contract("v4.35.0", &saved).is_err());
+        assert_eq!(MaintenanceAccess::native_contract("v4.36.0")?, Some(saved.clone()));
+        assert!(access.bind_native_contract("v4.36.0", &saved).is_err());
         Ok(())
     }
 

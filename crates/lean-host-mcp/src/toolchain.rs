@@ -584,22 +584,24 @@ fn version_scalar((major, minor, patch, rc_flag, rc_num): (u32, u32, u32, u8, u3
 /// compared the pin against the head and fell back to the floor for everything
 /// below it.
 fn out_of_window_bounds(pin: (u32, u32, u32, u8, u32)) -> (String, String) {
-    let entries = lean_toolchain::SUPPORTED_TOOLCHAINS;
-    let floor = entries
-        .first()
-        .and_then(|t| t.versions.first())
-        .copied()
-        .unwrap_or_default();
-    let head = entries
-        .last()
-        .and_then(|t| t.versions.first())
-        .copied()
-        .unwrap_or_default();
-    let window = format!("{floor} ..= {head}");
-    let pin_scalar = version_scalar(pin);
-    let nearest = entries
+    let canonical: Vec<&str> = lean_toolchain::SUPPORTED_TOOLCHAINS
         .iter()
         .filter_map(|t| t.versions.first().copied())
+        .collect();
+    bounds_among(&canonical, pin)
+}
+
+/// [`out_of_window_bounds`] for the window `canonical`: each supported entry's
+/// canonical version, in ascending order. The tests call it on a window with
+/// releases between its floor and head, which lean-rs's table may lack.
+fn bounds_among(canonical: &[&str], pin: (u32, u32, u32, u8, u32)) -> (String, String) {
+    let floor = canonical.first().copied().unwrap_or_default();
+    let head = canonical.last().copied().unwrap_or_default();
+    let window = format!("{floor} ..= {head}");
+    let pin_scalar = version_scalar(pin);
+    let nearest = canonical
+        .iter()
+        .copied()
         .filter_map(|v| version_key(v).map(|key| (v, version_scalar(key))))
         .min_by(|(_, a), (_, b)| {
             a.abs_diff(pin_scalar)
@@ -1072,37 +1074,27 @@ mod tests {
 
     #[test]
     fn window_verdict_flags_in_between_patch_with_nearest_release() {
-        // A patch above an interior supported release (e.g. `4.31.1` when the
-        // window holds `4.31.0`) is out of window, and its genuinely-nearest
-        // supported version is that release — not the window floor or head.
-        //
-        // The witness is a patch gap rather than an rc of a supported release
-        // because the current window pairs every interior numbered release
-        // with its rc (`4.31.0-rc1`, `4.32.0-rc1` are supported entries), so
-        // no rc witness exists; the patch gap pins the same nearest-scan.
-        let (floor, _) = window_bounds();
-        let release = lean_toolchain::SUPPORTED_TOOLCHAINS
-            .iter()
-            .filter_map(|t| t.versions.first().copied())
-            // A `X.Y.Z` release (no `-rc`) other than the floor, so the patch
-            // we synthesize is genuinely between two supported versions.
-            .find(|v| !v.contains("-rc") && *v != floor)
-            .expect("the supported window should contain a non-floor numbered release");
-        let mut parts = release.split('.');
-        let (major, minor, patch) = (
-            parts.next().expect("numbered release has a major"),
-            parts.next().expect("numbered release has a minor"),
-            parts.next().expect("numbered release has a patch"),
-        );
-        let next_patch = patch.parse::<u32>().expect("numbered release patch is a number") + 1;
-        let gap = format!("{major}.{minor}.{next_patch}");
-        // Guard: the synthesized patch must not itself be a supported entry.
+        // A patch above an interior supported release (`4.31.1` when the
+        // window holds `4.31.0`) is out of window, and its nearest supported
+        // version is that release, not the window floor or head. lean-rs may
+        // support a single release, so the scan runs on a window with interior
+        // releases, each paired with its rc as lean-rs tabulates them.
+        let window = ["4.31.0-rc1", "4.31.0", "4.32.0-rc1", "4.32.0", "4.33.0-rc1", "4.33.0"];
+        let (bounds, nearest) = super::bounds_among(&window, version_key("4.31.1").unwrap());
+        assert_eq!(bounds, "4.31.0-rc1 ..= 4.33.0");
+        assert_eq!(nearest, "4.31.0");
+        // The live table gives the same scan: a patch above the head names it.
+        let (_, head) = window_bounds();
+        let mut parts = head.split("-rc").next().unwrap().split('.');
+        let (major, minor) = (parts.next().unwrap(), parts.next().unwrap());
+        let patch: u32 = parts.next().unwrap().parse().unwrap();
+        let gap = format!("{major}.{minor}.{}", patch + 1);
         assert!(
             lean_toolchain::supported_for(&gap).is_none(),
             "{gap} unexpectedly supported"
         );
         match ToolchainId::parse(&format!("v{gap}")).unwrap().window_verdict() {
-            WindowVerdict::OutOfWindow { nearest, .. } => assert_eq!(nearest, release),
+            WindowVerdict::OutOfWindow { nearest, .. } => assert_eq!(nearest, head),
             other @ (WindowVerdict::Supported | WindowVerdict::Unknown) => {
                 panic!("expected OutOfWindow, got {other:?}")
             }
@@ -1215,7 +1207,7 @@ mod tests {
     #[test]
     fn selected_generation_requires_the_installed_worker_before_admission() {
         let root = tempfile::tempdir().unwrap();
-        let pin = ToolchainId::parse("v4.35.0").unwrap();
+        let pin = ToolchainId::parse("v4.36.0").unwrap();
         let slot = root.path().join(pin.as_str());
         let generation = slot.join("generation-example");
         fs::create_dir_all(&generation).unwrap();

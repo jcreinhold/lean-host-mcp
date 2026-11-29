@@ -1035,9 +1035,9 @@ dependencies = [
 
 [[package]]
 name = "lean-rs"
-version = "0.14.0"
+version = "0.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1447b3d4d8c96204c053464218c520f906a7596a34ca1d288893f00c90ef67b9"
+checksum = "b6989f2027ef5ba7a9f596bc660e6df6ebcb17fa5838ae74df07f9a6e2579b05"
 dependencies = [
  "lean-rs-sys",
  "lean-toolchain",
@@ -1049,15 +1049,15 @@ dependencies = [
 
 [[package]]
 name = "lean-rs-abi"
-version = "0.14.0"
+version = "0.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fc8f90a8510f036f0596909be8642436bee6cb72f8f5e4bcbac8f02006eaff37"
+checksum = "09234815a47b6c8adab9eb2b7f55697242657edd53d66b97c9f3a2cffcef83e5"
 
 [[package]]
 name = "lean-rs-host"
-version = "0.14.0"
+version = "0.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1c2c600d2779a91acf4c74228d01ddb276f264ef6028c62105f0bc0862ec2965"
+checksum = "d45a3e43ebc5f92e2517c50ca2c27c35c8d2c611b56802098069de0038e805a9"
 dependencies = [
  "lean-rs",
  "lean-toolchain",
@@ -1068,9 +1068,9 @@ dependencies = [
 
 [[package]]
 name = "lean-rs-sys"
-version = "0.14.0"
+version = "0.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "564a54e8520c3c2f21c1d9239a06b5815ef6e3940270086b4bd1d1e65b1575fd"
+checksum = "42a8ac5ef774b205b3be98942ba076cf88f7a14c01900a6fdfa00382168a4dc4"
 dependencies = [
  "cc",
  "lean-rs-abi",
@@ -1079,9 +1079,9 @@ dependencies = [
 
 [[package]]
 name = "lean-rs-worker-child"
-version = "0.14.0"
+version = "0.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7744689e01d5069332319046746a98de0c779feff29a197047add67bd759f5f4"
+checksum = "5053e0998e8cbbc57003ab35f5d64cb5e9e09d88936abebaf37dae7e210d119c"
 dependencies = [
  "lean-rs",
  "lean-rs-host",
@@ -1095,9 +1095,9 @@ dependencies = [
 
 [[package]]
 name = "lean-rs-worker-parent"
-version = "0.14.0"
+version = "0.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "52cd0765adaaa1572e70104422a91d0584bf616322b4b849d22dec5fb775bcb5"
+checksum = "5726af9610d765898b24bdb7eb39e34bc8d208aa6eaddefba37d14d5d950f8fd"
 dependencies = [
  "lean-rs-worker-protocol",
  "lean-toolchain",
@@ -1110,9 +1110,9 @@ dependencies = [
 
 [[package]]
 name = "lean-rs-worker-protocol"
-version = "0.14.0"
+version = "0.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "eb74b916dfdb37c0e978310e02e1b5ca375ce596bce4790f07db5d1e3c6ad599"
+checksum = "fa49835703e953d062eef2bee3d386448b84822d88af66a043e3a932899a4ef9"
 dependencies = [
  "lean-toolchain",
  "serde",
@@ -1121,9 +1121,9 @@ dependencies = [
 
 [[package]]
 name = "lean-semantic-search-contract"
-version = "0.11.0"
+version = "0.12.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b1eaaa943f937fd94257361413c479068b1a1756eb9be6e76f723ede7cd863bb"
+checksum = "e8a9bdb00b388cdd575d270c6572ab6a32e63e8a3115ffd23119d10d26457f73"
 dependencies = [
  "serde",
  "serde_json",
@@ -1132,9 +1132,9 @@ dependencies = [
 
 [[package]]
 name = "lean-semantic-search-retrieval"
-version = "0.11.0"
+version = "0.12.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2864f24ee4cfc4468563e86b867e50246081bd56de21234dff9da7bbfe2dadf1"
+checksum = "708dfc7b3cea84f1f72f0e5c67ebe73746d85ec0bf6864120bf507263b060c22"
 dependencies = [
  "lean-semantic-search-contract",
  "serde",
@@ -1143,9 +1143,9 @@ dependencies = [
 
 [[package]]
 name = "lean-semantic-search-runtime"
-version = "0.11.0"
+version = "0.12.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "80dd01769a0960a09d2c8761fc6cdef1b99916c77033b27c97717a28db01e0a8"
+checksum = "4b11870af76d1cf8d2a83e69bd4b055049c6866472abba952b27f362a3d8d2f1"
 dependencies = [
  "lean-toolchain",
  "serde",
@@ -1156,9 +1156,9 @@ dependencies = [
 
 [[package]]
 name = "lean-toolchain"
-version = "0.14.0"
+version = "0.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "50126c1df866a3934b7c0b0ea823f3233a07da6c83a8cd7e71ee226bc4605385"
+checksum = "378a9ece5ba06c6941a03aaf73efd1aa82972b5cc9f3b8462e8f5c1719a4b393"
 dependencies = [
  "lean-rs-abi",
  "libc",

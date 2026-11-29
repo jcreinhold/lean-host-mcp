@@ -40,7 +40,7 @@ fn empty_verify() -> Value {
 fn metadata_project() -> TestResult<tempfile::TempDir> {
     let dir = tempfile::Builder::new().prefix("requests-").tempdir_in(TMP)?;
     std::fs::write(dir.path().join("lakefile.toml"), "name = \"requests\"\n")?;
-    std::fs::write(dir.path().join("lean-toolchain"), "leanprover/lean4:v4.35.0\n")?;
+    std::fs::write(dir.path().join("lean-toolchain"), "leanprover/lean4:v4.36.0\n")?;
     std::fs::write(dir.path().join("lake-manifest.json"), "{\"packages\":[]}\n")?;
     Ok(dir)
 }

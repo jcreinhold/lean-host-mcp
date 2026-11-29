@@ -178,16 +178,16 @@ fn fake_worker(root: &Path, remove_executable: bool) -> PathBuf {
             },
         }),
     );
-    let expectation = crate::runtime_compatibility::session_expectation("leanprover/lean4:v4.35.0", None)
+    let expectation = crate::runtime_compatibility::session_expectation("leanprover/lean4:v4.36.0", None)
         .expect("supported fixture toolchain");
     write_message(
         root,
         "metadata",
         Message::Response(Response::HostRuntimeMetadata {
             metadata: lean_rs_worker_parent::LeanWorkerHostRuntimeMetadata {
-                compiled_lean_version: "4.35.0".into(),
+                compiled_lean_version: "4.36.0".into(),
                 compiled_header_sha256: expectation.compiled_header_sha256.expect("fixture header"),
-                runtime_lean_version: Some("4.35.0".into()),
+                runtime_lean_version: Some("4.36.0".into()),
                 checked_host_bindings: expectation.checked_host_bindings,
             },
         }),
@@ -204,7 +204,7 @@ fn fake_worker(root: &Path, remove_executable: bool) -> PathBuf {
 fn fixture_project(root: &Path) -> Arc<LeanProject> {
     Arc::new(LeanProject {
         canonical_root: root.to_path_buf(),
-        toolchain: "leanprover/lean4:v4.35.0".into(),
+        toolchain: "leanprover/lean4:v4.36.0".into(),
         manifest_hash: "fixture".into(),
         import_roots: Arc::from([]),
         session_id: uuid::Uuid::new_v4().to_string(),
@@ -244,7 +244,7 @@ fn fixture_config(
         maintenance: crate::broker::MaintenanceAccess::default(),
         lake_root: root.to_path_buf(),
         manifest_hash: "fixture".into(),
-        toolchain_label: "leanprover/lean4:v4.35.0".into(),
+        toolchain_label: "leanprover/lean4:v4.36.0".into(),
         worker_path: executable,
         lean_sysroot: root.join("unused-sysroot"),
         prepared_host_artifacts: None,
@@ -348,7 +348,7 @@ impl ActorHarness {
         fixture.pool_active_jobs = maintenance.activity_counter();
         if admission_timeout.is_some() {
             fs::write(root.path().join("lakefile.lean"), "package fixture\n").expect("private Lake metadata");
-            fs::write(root.path().join("lean-toolchain"), "leanprover/lean4:v4.35.0\n").expect("private pin");
+            fs::write(root.path().join("lean-toolchain"), "leanprover/lean4:v4.36.0\n").expect("private pin");
             fs::write(root.path().join("lake-manifest.json"), "{\"packages\":[]}\n").expect("private manifest");
             let meta = LakeProjectMeta::from_explicit(root.path()).expect("read metadata without running Lake");
             fixture.canonical_root = meta.canonical_root;
@@ -956,7 +956,7 @@ async fn incompatible_session_metadata_refuses_before_target_body() {
         .await
         .expect("establish actual contract");
     let mut incompatible =
-        crate::runtime_compatibility::session_expectation("leanprover/lean4:v4.35.0", None).expect("known toolchain");
+        crate::runtime_compatibility::session_expectation("leanprover/lean4:v4.36.0", None).expect("known toolchain");
     incompatible
         .checked_host_bindings
         .insert("verify_declaration_batch".into(), "b".repeat(64));
@@ -967,9 +967,9 @@ async fn incompatible_session_metadata_refuses_before_target_body() {
         "metadata",
         Message::Response(Response::HostRuntimeMetadata {
             metadata: lean_rs_worker_parent::LeanWorkerHostRuntimeMetadata {
-                compiled_lean_version: "4.35.0".into(),
+                compiled_lean_version: "4.36.0".into(),
                 compiled_header_sha256: incompatible.compiled_header_sha256.expect("header"),
-                runtime_lean_version: Some("4.35.0".into()),
+                runtime_lean_version: Some("4.36.0".into()),
                 checked_host_bindings: incompatible.checked_host_bindings,
             },
         }),

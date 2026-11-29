@@ -31,7 +31,7 @@ use clap::Args;
 use super::install_worker::{self, Freshness};
 use crate::config_file::{self, Env};
 use crate::store;
-use crate::toolchain::{self, ToolchainId, shell_word};
+use crate::toolchain::{self, ToolchainId, WindowVerdict, shell_word};
 
 /// File name of the installed server executable.
 const SERVER_FILE_NAME: &str = "lean-host-mcp";
@@ -116,13 +116,25 @@ impl Plan {
 ///
 /// # Errors
 ///
-/// Returns an error when the Lake root has no readable `lean-toolchain`, when
-/// the worker install fails, or when a file cannot be written.
+/// Returns an error when the Lake root has no readable `lean-toolchain` or
+/// pins a toolchain outside the supported window, when the worker install
+/// fails, or when a file cannot be written.
 pub fn run(args: &InstallArgs) -> anyhow::Result<()> {
     let exe = std::env::current_exe().context("cannot find this executable")?;
     // Nothing recorded the elan home in this process, so this is `ELAN_HOME`,
     // else `$HOME/.elan`: the elan of the shell that runs install.
     let plan = Plan::resolve(args, &config_file::process_env, toolchain::elan_home())?;
+    // Refuse a pin this release cannot serve before install changes anything,
+    // so the root keeps the server and worker an older release installed.
+    if let WindowVerdict::OutOfWindow { window, nearest } = plan.toolchain.window_verdict() {
+        anyhow::bail!(
+            "{} pins leanprover/lean4:{}, outside this release's supported window {window} (nearest supported: \
+             {nearest}); install changed nothing. Pin a supported toolchain, or install a lean-host-mcp release \
+             that supports it.",
+            plan.root.display(),
+            plan.toolchain
+        );
+    }
     // Read the build tables before install changes anything, so a broken one
     // stops it first. Their `timeout_secs` limits the runtime build.
     let timeout = crate::project::runtime_timeout(&plan.root)?;
@@ -418,6 +430,35 @@ mod tests {
         );
         let local = config_file::local_dir(&fixture.root);
         assert!(!local.join("bin").exists(), "install stopped before it built anything");
+        Ok(())
+    }
+
+    /// A root that pins a toolchain outside the window keeps what an older
+    /// release installed for it: install refuses before it copies the server.
+    #[test]
+    fn install_refuses_a_pin_outside_the_window_before_changing_the_root() -> anyhow::Result<()> {
+        let fixture = fixture()?;
+        fs::write(fixture.root.join("lean-toolchain"), "leanprover/lean4:v4.23.0\n")?;
+        let args = args(&fixture, None);
+        let plan = Plan::resolve(&args, &config_file::process_env, toolchain::elan_home())?;
+        fs::create_dir_all(&plan.bin)?;
+        fs::write(plan.binary(), b"older server")?;
+
+        let refusal = run(&args).err().map(|error| error.to_string()).unwrap_or_default();
+
+        assert!(
+            refusal.starts_with(&format!(
+                "{} pins leanprover/lean4:v4.23.0, outside this release's supported window",
+                plan.root.display()
+            )),
+            "{refusal}"
+        );
+        assert_eq!(fs::read(plan.binary())?, b"older server", "install replaced the server");
+        assert!(!plan.store_dir.exists(), "install created the store");
+        assert!(
+            !config_file::local_file(&plan.root).exists(),
+            "install wrote the local file"
+        );
         Ok(())
     }
 

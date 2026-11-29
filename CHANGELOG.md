@@ -9,6 +9,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Breaking
+
+- Build against lean-rs 0.15.0 and lean-semantic-search 0.12.0, with worker protocol 15. lean-rs 0.15 supports only Lean
+  4.36.0, and so does this release; a project that pins Lean 4.30.0 through 4.35.0 stays on 0.20. The tools and the
+  configuration do not change. In the library, `lean-host-mcp-worker`'s `Deployment` holds the lean-rs 0.15
+  `LeanWorkerPreparedHostArtifacts`. Upgrade the server and its workers together; `install` replaces a worker that 0.20
+  built, prepares the host artifacts again and builds a new proof-search runtime. See
+  [upgrading to 0.21](https://github.com/jcreinhold/lean-host-mcp/blob/v0.21.0/docs/operations.md#upgrading-to-021).
+- `install-worker --prune` needs `--lake-root` and keeps the worker for the toolchain that project pins. Before, it
+  removed every worker outside the window, even the one an older release still serves for that project.
+
+### Fixed
+
+- `install` on a root that pins a toolchain outside the supported window replaced the root's server binary before it
+  refused, which left a server that cannot load the pinned toolchain. It now refuses before it changes the root.
+
 ## [0.20.0] - 2026-11-28
 
 ### Breaking

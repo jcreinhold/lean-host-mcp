@@ -20,8 +20,9 @@
 //! - `--list`: print a table of currently-installed workers, including a
 //!   `protocol` column that reports wire compatibility.
 //! - `--clean [--toolchain <id>]`: remove all installed workers, or just one.
-//! - `--prune`: remove only workers outside the supported window, which can
-//!   never load, keeping the others.
+//! - `--prune --lake-root <root>`: remove the workers outside this release's
+//!   supported window, except the one for the toolchain the root pins. An
+//!   older release that still serves the root may load that one.
 //!
 //! With `--lake-root`, every action but `--list` holds the root's store, as
 //! `install` does, so it refuses while a server serves the root and its
@@ -94,8 +95,10 @@ pub struct InstallWorkerArgs {
     #[arg(long)]
     pub clean: bool,
 
-    /// Remove only workers outside the supported window, which can never
-    /// load. Other stale workers are kept; rebuild them with `--auto`.
+    /// Remove the workers outside this release's supported window, except
+    /// the one for the toolchain the `--lake-root` project pins, which an
+    /// older release serving that project may load. Needs `--lake-root`.
+    /// Other stale workers are kept; rebuild them with `--auto`.
     #[arg(long)]
     pub prune: bool,
 
@@ -157,7 +160,11 @@ pub fn run(args: &InstallWorkerArgs) -> anyhow::Result<()> {
         .map(|root| store::hold(&store::store_dir(root, None).map_err(anyhow::Error::msg)?, root))
         .transpose()?;
     if args.prune {
-        return prune_in(&root);
+        // `check_arg_combination` refused `--prune` without `--lake-root`.
+        let Some(project) = lake_root.as_deref() else {
+            return Err(anyhow::anyhow!("--prune needs --lake-root"));
+        };
+        return prune_in(&root, &ToolchainId::from_lake_root(project)?);
     }
     if args.clean {
         // `--clean --toolchain x` removes one; `--clean` alone removes all.
@@ -193,11 +200,12 @@ fn workers_root(args: &InstallWorkerArgs, lake_root: Option<&Path>) -> anyhow::R
         })
 }
 
-/// Validate the `--toolchain` target modifier against the chosen action. The
-/// action flags are made mutually exclusive by clap's `ArgGroup`; `--toolchain`
-/// sits outside it (it scopes an install or `--clean`), so its illegal pairings
-/// are checked here. Pure — no filesystem or build side effects, so the rules
-/// are unit-testable without the install root.
+/// Validate the `--toolchain` target modifier against the chosen action, and
+/// that `--prune` names a Lake root. The action flags are made mutually
+/// exclusive by clap's `ArgGroup`; `--toolchain` sits outside it (it scopes an
+/// install or `--clean`), so its illegal pairings are checked here. Pure — no
+/// filesystem or build side effects, so the rules are unit-testable without
+/// the install root.
 fn check_arg_combination(args: &InstallWorkerArgs) -> anyhow::Result<()> {
     if args.toolchain.is_some() {
         if args.auto {
@@ -215,6 +223,12 @@ fn check_arg_combination(args: &InstallWorkerArgs) -> anyhow::Result<()> {
                 "--toolchain is not valid with --prune; use `--clean --toolchain <id>` to remove one"
             ));
         }
+    }
+    if args.prune && args.lake_root.is_none() {
+        return Err(anyhow::anyhow!(
+            "--prune needs --lake-root: it keeps the worker for the toolchain that project pins, and a worker \
+             directory alone names no project; use `--clean --toolchain <id>` to remove one worker"
+        ));
     }
     Ok(())
 }
@@ -497,9 +511,12 @@ fn retire_slot(slot: &Path, expected: Option<&Path>) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// `--prune`: remove only the worker install dirs under `root` that can never
-/// load, leaving the others (even if stale) in place. Idempotent.
-fn prune_in(root: &Path) -> anyhow::Result<()> {
+/// `--prune`: remove the worker install dirs under `root` that this release
+/// cannot load, leaving the others (even if stale) in place. The slot for
+/// `pinned`, the toolchain the project pins, stays even outside the window:
+/// the window moves with each lean-rs release, and an older lean-host-mcp
+/// that still serves the project loads that worker. Idempotent.
+fn prune_in(root: &Path, pinned: &ToolchainId) -> anyhow::Result<()> {
     if !root.is_dir() {
         println!("(no workers installed under {})", root.display());
         return Ok(());
@@ -522,22 +539,28 @@ fn prune_in(root: &Path) -> anyhow::Result<()> {
         if !selected.join(WORKER_FILE_NAME).is_file() {
             continue;
         }
-        if let Some(reason) = prune_reason(name) {
-            retire_slot(&path, Some(&selected))?;
-            println!("pruned {name}: {reason}");
-            removed = removed.saturating_add(1);
-        } else {
+        let Some(reason) = prune_reason(name) else {
             kept = kept.saturating_add(1);
+            continue;
+        };
+        if name == pinned.as_str() {
+            println!("kept {name}: {reason}, but the project pins it");
+            kept = kept.saturating_add(1);
+            continue;
         }
+        retire_slot(&path, Some(&selected))?;
+        println!("pruned {name}: {reason}");
+        removed = removed.saturating_add(1);
     }
-    println!("pruned {removed} unservable worker(s); kept {kept}");
+    println!("pruned {removed} worker(s) outside the supported window; kept {kept}");
     Ok(())
 }
 
-/// Why the worker in slot `name` can never load, or `None`. Only one class
-/// qualifies: a toolchain outside the supported window. Stale workers (header
-/// drift, host skew, a record this release cannot read) are kept — `--auto`
-/// rebuilds those, and another release may still serve them.
+/// Why this release cannot load the worker in slot `name`, or `None`. Only
+/// one class qualifies: a toolchain outside this release's supported window.
+/// Stale workers (header drift, host skew, a record this release cannot read)
+/// are kept — `--auto` rebuilds those, and another release may still serve
+/// them.
 fn prune_reason(name: &str) -> Option<&'static str> {
     ToolchainId::parse(name)
         .is_ok_and(|id| matches!(id.window_verdict(), WindowVerdict::OutOfWindow { .. }))
@@ -1034,7 +1057,7 @@ mod tests {
         }
         assert!(super::retire_slot(&slot, Some(&slot.join("generation-old"))).is_err());
         assert!(slot.join("generation-old").join(WORKER_FILE_NAME).is_file());
-        super::prune_in(&root)?;
+        super::prune_in(&root, &ToolchainId::parse("v4.22.0")?)?;
         assert!(!slot.exists());
         Ok(())
     }
@@ -1224,11 +1247,11 @@ mod tests {
     }
 
     #[test]
-    fn prune_targets_only_definitively_unservable_workers() {
+    fn prune_targets_only_workers_this_release_cannot_load() {
         assert_eq!(
             prune_reason("v4.23.0"),
             Some("outside the supported window"),
-            "a toolchain below the supported window is unservable"
+            "this release cannot load a toolchain below its window"
         );
         // Unparseable directory name: not a recognized toolchain — keep it,
         // never prune unknown content.
@@ -1262,21 +1285,62 @@ mod tests {
         clean_in(&missing, None).expect("clean of a missing root is success");
     }
 
+    /// The newest release in the supported window, as a slot name.
+    fn head() -> String {
+        let head = lean_toolchain::SUPPORTED_TOOLCHAINS
+            .last()
+            .and_then(|t| t.versions.first())
+            .expect("the supported window names a release");
+        format!("v{head}")
+    }
+
     #[test]
     fn prune_removes_only_workers_outside_the_window() {
         let root = tempfile::tempdir().expect("tmp root");
-        // Out-of-window → pruned (never loadable).
+        // Out-of-window → pruned: this release cannot load it.
         fake_worker(root.path(), "v4.23.0", "d");
         // Supported → kept, even when this release cannot read its record.
-        // Must be in-window ids, or the window alone would prune them.
-        fake_worker(root.path(), "v4.30.0", "d");
-        let unreadable = fake_worker(root.path(), "v4.31.0", "d");
+        let unreadable = fake_worker(root.path(), &head(), "d");
         std::fs::write(unreadable.join("worker.json"), "{}").expect("record");
+        // A nightly is not a numbered release, so no window rules it out.
+        fake_worker(root.path(), "nightly-2026-05-20", "d");
 
-        prune_in(root.path()).expect("prune");
+        // The project pins a toolchain with no worker here.
+        prune_in(root.path(), &ToolchainId::parse("v4.22.0").expect("parse")).expect("prune");
         assert!(!root.path().join("v4.23.0").exists(), "out-of-window pruned");
-        assert!(root.path().join("v4.30.0").exists(), "servable worker kept");
-        assert!(root.path().join("v4.31.0").exists(), "unreadable record kept");
+        assert!(root.path().join(head()).exists(), "unreadable record kept");
+        assert!(root.path().join("nightly-2026-05-20").exists(), "nightly kept");
+    }
+
+    #[test]
+    fn prune_keeps_the_worker_for_the_pinned_toolchain() -> anyhow::Result<()> {
+        // A project that pins a toolchain outside this release's window is
+        // served by an older release, which loads that toolchain's worker.
+        // The test calls `prune_in` with the pin `run` reads, not `run`
+        // itself: `run` holds the project's store, which would fix this
+        // process's store for every later test.
+        let project = tempfile::tempdir()?;
+        std::fs::write(project.path().join("lean-toolchain"), "leanprover/lean4:v4.23.0\n")?;
+        let workers = project.path().join("workers");
+        fake_worker(&workers, "v4.22.0", "d");
+        fake_worker(&workers, "v4.23.0", "d");
+
+        prune_in(&workers, &ToolchainId::from_lake_root(project.path())?)?;
+        assert!(!workers.join("v4.22.0").exists(), "unpinned out-of-window pruned");
+        assert!(workers.join("v4.23.0").exists(), "pinned worker kept");
+        Ok(())
+    }
+
+    #[test]
+    fn prune_needs_a_lake_root() {
+        let bare = parse(&["install-worker", "--prune", "--workers-dir", "/w"]).expect("parses");
+        let refusal = check_arg_combination(&bare).expect_err("a bare worker directory names no pin");
+        assert!(
+            refusal.to_string().starts_with("--prune needs --lake-root"),
+            "{refusal}"
+        );
+        let rooted = parse(&["install-worker", "--prune", "--lake-root", "/p"]).expect("parses");
+        check_arg_combination(&rooted).expect("--prune --lake-root keeps the project's pin");
     }
 
     #[test]

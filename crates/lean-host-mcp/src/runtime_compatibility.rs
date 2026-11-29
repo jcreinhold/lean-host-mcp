@@ -394,14 +394,14 @@ mod tests {
 
     #[test]
     fn first_cold_expectation_requires_all_compiled_bindings_and_pinned_runtime() -> Result<(), String> {
-        let expected = session_expectation("leanprover/lean4:v4.35.0", None)?;
+        let expected = session_expectation("leanprover/lean4:v4.36.0", None)?;
         assert_eq!(
             expected.checked_host_bindings,
             lean_toolchain::host_shim_abi::expected_checked_bindings()
         );
         assert_eq!(expected.checked_host_bindings.len(), 3);
         let mut actual = LeanWorkerHostRuntimeMetadata {
-            compiled_lean_version: "4.35.0".into(),
+            compiled_lean_version: "4.36.0".into(),
             compiled_header_sha256: expected.compiled_header_sha256.clone().ok_or("header missing")?,
             runtime_lean_version: expected.runtime_lean_version.clone(),
             checked_host_bindings: expected.checked_host_bindings.clone(),
@@ -426,9 +426,9 @@ mod tests {
 
     #[test]
     fn actual_metadata_cannot_teach_the_compiled_contract() -> Result<(), String> {
-        let expectation = session_expectation("v4.35.0", None)?;
+        let expectation = session_expectation("v4.36.0", None)?;
         let mut actual = LeanWorkerHostRuntimeMetadata {
-            compiled_lean_version: "4.35.0".into(),
+            compiled_lean_version: "4.36.0".into(),
             compiled_header_sha256: expectation.compiled_header_sha256.ok_or("header missing")?,
             runtime_lean_version: expectation.runtime_lean_version,
             checked_host_bindings: expectation.checked_host_bindings,
@@ -441,7 +441,7 @@ mod tests {
         assert!(contract_from_loaded(&actual).is_err());
         let mut forged = expected;
         forged.required_host_bindings = actual.checked_host_bindings;
-        assert!(session_expectation("v4.35.0", Some(&forged)).is_err());
+        assert!(session_expectation("v4.36.0", Some(&forged)).is_err());
         Ok(())
     }
 }

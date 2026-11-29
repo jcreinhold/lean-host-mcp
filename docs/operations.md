@@ -238,20 +238,26 @@ server whose parent changed, the listing suggests `kill -TERM <pid>` for that ex
 
 ## Upgrade
 
-### Upgrading to 0.20
+### Upgrading to 0.21
 
-A 0.20 server and its worker upgrade together, with lean-rs 0.14, lean-semantic-search 0.11 and worker protocol 15. The
-tools, the configuration and the CLI do not change.
+A 0.21 server and its worker upgrade together, with lean-rs 0.15, lean-semantic-search 0.12 and worker protocol 15.
+lean-rs 0.15 supports only Lean 4.36.0, and so does 0.21: a project that pins Lean 4.30.0 through 4.35.0 stays on 0.20
+until it moves to 4.36.0. On such a pin `install` refuses before it changes anything, so the 0.20 installation stays as
+it was. The tools and the configuration do not change.
 
-1. Stop the server and any build on the project. A 0.20 server, and `install`, refuse to start while a 0.19 server holds
+1. Stop the server and any build on the project. A 0.21 server, and `install`, refuse to start while a 0.20 server holds
    the store.
 2. Run `lean-host-mcp install --lake-root PROJECT` with the new binary. It builds a worker in a new generation, since
    another release built the old one, and builds the new proof-search runtime into a new entry in the store's
    `semantic-runtimes/`; the old entry stays there unused. Use `install-worker` for a worker installed on its own.
 3. Start the server again.
 
-In Rust, `lean-host-mcp-worker`'s `Deployment` now holds the lean-rs 0.14 `LeanWorkerPreparedHostArtifacts`, so code
-that uses it must build against lean-rs 0.14.
+`install-worker --prune` now needs `--lake-root`, and keeps the worker for the toolchain that project pins even when
+this release cannot load it. In a worker directory that several projects share, it keeps only the named project's pin:
+prune a shared directory only with a release whose window holds every pin the directory serves.
+
+In Rust, `lean-host-mcp-worker`'s `Deployment` now holds the lean-rs 0.15 `LeanWorkerPreparedHostArtifacts`, so code
+that uses it must build against lean-rs 0.15.
 
 ### Installing workers
 
@@ -275,8 +281,9 @@ test, and only then becomes current; a failure leaves the old one current.
 - `--list` prints each toolchain's current generation. Its `protocol` column reads `compatible` or `incompatible`, and
   the other columns read `unknown` when the record does not load.
 - `--clean` removes every worker, or one with `--toolchain <id>`. It never touches source.
-- `--prune` removes only workers outside the supported window. `--list` and `--prune` skip a directory with no
-  `current-generation`.
+- `--prune` removes only workers outside the supported window, and keeps the worker for the toolchain that the
+  `--lake-root` project pins, which an older release may serve. It needs `--lake-root`. `--list` and `--prune` skip a
+  directory with no `current-generation`.
 
 ### Elan toolchains
 

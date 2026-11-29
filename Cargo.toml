@@ -20,15 +20,15 @@ version = "0.20.0"
 # The worker's deployment record, which the server reads too. Without default
 # features it links no Lean; keep its version equal to the workspace's.
 lean-host-mcp-worker = { default-features = false, path = "crates/lean-host-mcp-worker", version = "=0.20.0" }
-lean-rs = "=0.14.0"
-lean-rs-host = "=0.14.0"
-lean-rs-worker-child = "=0.14.0"
-lean-rs-worker-parent = "=0.14.0"
-lean-rs-worker-protocol = "=0.14.0"
-lean-semantic-search-contract = "0.11.0"
-lean-semantic-search-retrieval = "0.11.0"
-lean-semantic-search-runtime = "0.11.0"
-lean-toolchain = "=0.14.0"
+lean-rs = "=0.15.0"
+lean-rs-host = "=0.15.0"
+lean-rs-worker-child = "=0.15.0"
+lean-rs-worker-parent = "=0.15.0"
+lean-rs-worker-protocol = "=0.15.0"
+lean-semantic-search-contract = "0.12.0"
+lean-semantic-search-retrieval = "0.12.0"
+lean-semantic-search-runtime = "0.12.0"
+lean-toolchain = "=0.15.0"
 
 [workspace.lints.rust]
 future_incompatible = { level = "warn", priority = -1 }
