@@ -5,7 +5,7 @@
 //! of two parallel calls with one id runs, and a committed row survives a
 //! crash of the server or the machine.
 //!
-//! A row fixes the request's intent, project root, kind and initial deadline, then
+//! A row fixes the request's intent, project root, kind and deadline policy, then
 //! moves from `queued` through `running` to one of the final states `done`,
 //! `timed_out` and `interrupted`. A trigger refuses any change to a final row,
 //! so a stored result never changes.
@@ -36,13 +36,13 @@ mod tests;
 pub const DATABASE_NAME: &str = "requests.sqlite3";
 
 /// The schema version this server writes, kept in SQLite's `user_version`.
-const SCHEMA_VERSION: i64 = 1;
+const SCHEMA_VERSION: i64 = 2;
 
 /// How long a statement waits for a lock another connection holds.
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// Version 1 of the schema.
-const SCHEMA_V1: &str = "
+pub(super) const SCHEMA_V1: &str = "
 CREATE TABLE requests(id TEXT PRIMARY KEY, client TEXT, tool TEXT NOT NULL,
   intent TEXT NOT NULL, arguments TEXT NOT NULL, root TEXT NOT NULL,
   kind TEXT NOT NULL CHECK(kind IN ('build','check')),
@@ -340,7 +340,13 @@ impl Store {
     ///
     /// Fails when SQLite fails.
     pub async fn insert_or_get(&self, new: NewRow) -> Result<Insert, StoreError> {
-        self.run(move |conn| insert_or_get(conn, new)).await
+        self.insert_with_runtime(new, None).await
+    }
+
+    /// Only a check with a separate wait limit gets a fresh runtime on admission.
+    /// Record that budget in the same insert so recovery needs no current settings.
+    pub(super) async fn insert_with_runtime(&self, new: NewRow, runtime_ms: Option<i64>) -> Result<Insert, StoreError> {
+        self.run(move |conn| insert_or_get(conn, new, runtime_ms)).await
     }
 
     /// Move a `queued` row to `running` at `at`. Returns whether the row was
@@ -350,12 +356,12 @@ impl Store {
     ///
     /// Fails when SQLite fails.
     pub async fn mark_running(&self, id: String, at: i64) -> Result<bool, StoreError> {
-        self.start(id, at, None).await
+        Ok(self.start(id, at).await?.is_some())
     }
 
-    /// Publish the start and any new execution deadline together, only for the winning caller.
-    pub(super) async fn start(&self, id: String, at: i64, deadline: Option<i64>) -> Result<bool, StoreError> {
-        self.run(move |conn| mark_running(conn, &id, at, deadline)).await
+    /// Return the committed deadline to the caller that won the turn.
+    pub(super) async fn start(&self, id: String, at: i64) -> Result<Option<i64>, StoreError> {
+        self.run(move |conn| mark_running(conn, &id, at)).await
     }
 
     /// [`Self::mark_running`] for a caller on a blocking thread.
@@ -364,7 +370,7 @@ impl Store {
     ///
     /// Fails when SQLite fails.
     pub fn mark_running_blocking(&self, id: &str, at: i64) -> Result<bool, StoreError> {
-        mark_running(&self.conn.lock(), id, at, None)
+        Ok(mark_running(&self.conn.lock(), id, at)?.is_some())
     }
 
     /// End a `queued` or `running` row. Returns whether the row had not ended.
@@ -486,8 +492,12 @@ fn migrate(conn: &mut Connection) -> Result<(), StoreError> {
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let version: i64 = tx.pragma_query_value(None, "user_version", |row| row.get(0))?;
     match version {
-        0 => {
-            tx.execute_batch(SCHEMA_V1)?;
+        0 | 1 => {
+            if version == 0 {
+                tx.execute_batch(SCHEMA_V1)?;
+            }
+            // Version 1 checks keep their submission deadline, as do builds.
+            tx.execute_batch("ALTER TABLE requests ADD COLUMN runtime_ms INTEGER")?;
             tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         }
         SCHEMA_VERSION => {}
@@ -497,7 +507,7 @@ fn migrate(conn: &mut Connection) -> Result<(), StoreError> {
     Ok(())
 }
 
-fn insert_or_get(conn: &mut Connection, new: NewRow) -> Result<Insert, StoreError> {
+fn insert_or_get(conn: &mut Connection, new: NewRow, runtime_ms: Option<i64>) -> Result<Insert, StoreError> {
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let found = match get(&tx, &new.id)? {
         Some(stored) if stored.intent == new.intent => Insert::Existing(stored),
@@ -505,7 +515,7 @@ fn insert_or_get(conn: &mut Connection, new: NewRow) -> Result<Insert, StoreErro
         None => {
             tx.execute(
                 "INSERT INTO requests(id, client, tool, intent, arguments, root, kind, state, created_at, \
-                 deadline_at, log_path) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'queued', ?8, ?9, ?10)",
+                 deadline_at, log_path, runtime_ms) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'queued', ?8, ?9, ?10, ?11)",
                 params![
                     new.id,
                     new.client,
@@ -517,6 +527,7 @@ fn insert_or_get(conn: &mut Connection, new: NewRow) -> Result<Insert, StoreErro
                     new.created_at,
                     new.deadline_at,
                     new.log_path,
+                    runtime_ms,
                 ],
             )?;
             Insert::Inserted(new.into_row())
@@ -526,13 +537,17 @@ fn insert_or_get(conn: &mut Connection, new: NewRow) -> Result<Insert, StoreErro
     Ok(found)
 }
 
-fn mark_running(conn: &Connection, id: &str, at: i64, deadline: Option<i64>) -> Result<bool, StoreError> {
-    let changed = conn.execute(
-        "UPDATE requests SET state='running', started_at=?2, deadline_at=COALESCE(?3,deadline_at)
-         WHERE id=?1 AND state='queued'",
-        params![id, at, deadline],
-    )?;
-    Ok(changed == 1)
+fn mark_running(conn: &Connection, id: &str, at: i64) -> Result<Option<i64>, StoreError> {
+    // SQLite promotes an overflowing sum to REAL. Casting it back saturates at i64::MAX.
+    Ok(conn
+        .query_row(
+            "UPDATE requests SET state='running', started_at=?2,
+             deadline_at=COALESCE(CAST(?2 + runtime_ms AS INTEGER), deadline_at)
+             WHERE id=?1 AND state='queued' RETURNING deadline_at",
+            params![id, at],
+            |row| row.get(0),
+        )
+        .optional()?)
 }
 
 fn finish(conn: &Connection, id: &str, end: &End) -> Result<bool, StoreError> {

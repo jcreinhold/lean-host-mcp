@@ -546,6 +546,56 @@ async fn a_killed_servers_workers_exit_and_the_next_build_runs() -> TestResult {
 /// A file whose check holds Lean for two seconds.
 const SLOW: &str = "#eval IO.sleep 2000\n";
 
+/// Both dispatch paths must honor the submitted budget after restart. The
+/// same file check without an id uses the shorter timeout of the new server.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs a Lean toolchain and an installed worker: set LEAN_HOST_MCP_TEST_FIXTURE or LEAN_SYSROOT, and LEAN_HOST_MCP_WORKERS_DIR"]
+async fn recovered_checks_run_under_the_submitted_deadline() -> TestResult {
+    support::installed_workers_dir()?;
+    let chain = marked_chain()?;
+    chain.write("Slow.lean", SLOW)?;
+    chain.write(
+        "lean-host-mcp.toml",
+        &format!("{MARK}\n[requests]\ncheck_wait_secs = 3600\n"),
+    )?;
+    let scratch = Scratch::new(TMP)?;
+    let launch = Launch::new(SERVER, &chain.root, &scratch)?;
+    let timeout = "LEAN_HOST_MCP_REQUEST_TIMEOUT_MILLIS";
+    let server = Server::start(&launch.clone().env(timeout, "120000"), STARTUP).await?;
+    let client = Client::new(&server.url, "before")?;
+    client.run("hold-build-0001", "lean_build", &mark("hold", 30)).await?;
+    wait_for_marker(&chain.root, "hold").await?;
+    let check = json!({"kind":"file_diagnostics", "file":"Slow.lean"});
+    let imports = json!({"modules":["Chain.B"]});
+    for (id, tool, args) in [
+        ("check-0001", "lean_status", &check),
+        ("imports-0001", "lean_imports", &imports),
+    ] {
+        let row = client.run(id, tool, args).await?;
+        assert_eq!(row.get("state"), Some(&json!("queued")), "{row}");
+    }
+    server.kill().await?;
+
+    let server = Server::start(&launch.env(timeout, "100"), STARTUP).await?;
+    let client = Client::new(&server.url, "after")?;
+    for id in ["check-0001", "imports-0001"] {
+        let reply = client.ended(id, PATIENCE).await?;
+        assert_eq!(http::state(&reply), Some("done"), "{reply}");
+        assert_eq!(reply.pointer("/result/isError"), Some(&json!(false)), "{reply}");
+        let (start, _) = span(&reply)?;
+        assert_eq!(
+            reply.pointer("/request/deadline_at"),
+            Some(&json!(start + 120_000)),
+            "{reply}"
+        );
+    }
+    let direct = client.send("lean_status", &check).await?;
+    // Either Lake setup or the file check itself can hit the shorter deadline.
+    assert!(direct.to_string().contains("the run passed its"), "{direct}");
+    server.stop().await?;
+    Ok(())
+}
+
 /// The start and end of the row in a `lean_get` reply.
 fn span(reply: &Value) -> TestResult<(i64, i64)> {
     let at = |field: &str| {

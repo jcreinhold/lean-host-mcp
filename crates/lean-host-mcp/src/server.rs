@@ -32,7 +32,7 @@ use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
 use crate::broker::ProjectBroker;
-use crate::cancellation::{with_cancellation, with_deadline};
+use crate::cancellation::{CallCancellation, with_cancellation, with_deadline};
 use crate::error::ServerError;
 use crate::request_log::RequestLog;
 use crate::requests::{self, REQUEST_ID, RequestError, RequestRunner, RowView};
@@ -593,8 +593,9 @@ impl ToolCall {
         self.check()
             .map_err(|message| McpError::invalid_params(message, None))?;
         let carrier = ctx.config.carrier;
-        // Named checks already hold the project turn. An unnamed call takes it within this deadline.
-        let timeout = Duration::from_millis(ctx.broker.request_timeout_millis());
+        // A recovered named check keeps its submitted deadline even if the server now has a shorter limit.
+        let timeout =
+            CallCancellation::current().remaining_or(Duration::from_millis(ctx.broker.request_timeout_millis()));
         match self {
             Self::Semantic(call) => {
                 let mut log = call.request_log();

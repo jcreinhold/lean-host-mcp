@@ -211,7 +211,7 @@ async fn open_uses_a_private_synced_write_ahead_log() -> anyhow::Result<()> {
     };
     assert_eq!(text("journal_mode")?, "wal");
     assert_eq!(number("synchronous")?, 2, "synchronous must be FULL");
-    assert_eq!(number("user_version")?, 1);
+    assert_eq!(number("user_version")?, super::SCHEMA_VERSION);
     if cfg!(target_os = "macos") {
         for pragma in ["fullfsync", "checkpoint_fullfsync"] {
             assert_eq!(number(pragma)?, 1, "{pragma}");
@@ -232,9 +232,9 @@ async fn a_reopened_table_keeps_its_rows_and_refuses_a_newer_schema() -> anyhow:
     drop(store);
     let store = Store::open(dir.path())?;
     assert!(store.get("req-0001".to_owned()).await?.is_some());
-    store.conn.lock().pragma_update(None, "user_version", 2)?;
+    store.conn.lock().pragma_update(None, "user_version", 3)?;
     drop(store);
     let refused = Store::open(dir.path());
-    assert!(matches!(refused, Err(StoreError::Newer(2))), "{refused:?}");
+    assert!(matches!(refused, Err(StoreError::Newer(3))), "{refused:?}");
     Ok(())
 }

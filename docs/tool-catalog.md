@@ -376,7 +376,8 @@ A named request ends when its tool returns, at its deadline, or at the next serv
 counts toward `runtime.request_timeout_millis` for a check and `[build] timeout_secs` or the recipe's `timeout_secs` for
 a build. With `[requests] check_wait_secs` set, a queued check's `deadline_at` limits only the wait for its read turn.
 On admission the same row gets `started_at` and a new `deadline_at` equal to `started_at` plus
-`runtime.request_timeout_millis`. Read the current row to see the deadline in force. Deadlines count wall time,
+the `runtime.request_timeout_millis` recorded at submission. A restart preserves both the queued deadline and whether
+the check gets a fresh runtime. Read the current row to see the deadline in force. Deadlines count wall time,
 including a laptop's sleep. At start a server marks each `running` row an earlier server left `interrupted`, and starts
 each `queued` row in arrival order unless its deadline has passed or its project is gone.
 

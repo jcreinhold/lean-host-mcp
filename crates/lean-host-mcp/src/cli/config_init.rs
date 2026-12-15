@@ -21,6 +21,7 @@ use clap::{Args, Subcommand};
 use crate::build::config::BuildConfig;
 use crate::config_file::{self, ConfigFile, TRACKED_FILE_NAME};
 use crate::config_schema;
+use crate::requests::RequestSettings;
 
 /// `config <command>` — generate and check the config file.
 #[derive(Debug, Subcommand)]
@@ -110,7 +111,9 @@ fn check(root: &Path) -> Result<String, Vec<String>> {
             }
         }
     }
-    if let Err(error) = ConfigFile::from_table(table.clone()) {
+    if let Err(error) =
+        ConfigFile::from_table(table.clone()).and_then(|file| RequestSettings::from_file(&file.requests))
+    {
         problems.push(error);
     }
     match BuildConfig::from_table(&table) {
@@ -217,6 +220,19 @@ mod tests {
         assert!(named("[build]: `timeout_secs`"), "{problems:?}");
         assert!(named("[recipes.lint]: step 0 is empty"), "{problems:?}");
         assert_eq!(names(&root), before);
+    }
+
+    #[test]
+    fn check_validates_the_named_check_wait_at_both_limits() {
+        for secs in [0, 86_401] {
+            let (_dir, root) = root_with(&format!("[requests]\ncheck_wait_secs = {secs}\n"));
+            let problems = check(&root).expect_err("invalid check wait");
+            assert_eq!(problems, ["[requests] check_wait_secs must be from 1 to 86400"]);
+        }
+        for secs in [1, 86_400] {
+            let (_dir, root) = root_with(&format!("[requests]\ncheck_wait_secs = {secs}\n"));
+            check(&root).expect("valid check wait");
+        }
     }
 
     #[test]

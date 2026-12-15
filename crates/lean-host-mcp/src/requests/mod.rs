@@ -523,7 +523,7 @@ impl RequestRunner {
         };
         match self
             .store
-            .insert_or_get(new)
+            .insert_with_runtime(new, plan.runtime.map(millis))
             .await
             .map_err(|e| RequestError::store(&e))?
         {
@@ -539,23 +539,23 @@ impl RequestRunner {
     /// Fix the root, kind, deadline and log of `call` as request `id`.
     fn plan(&self, id: &str, call: &ToolCall) -> Result<Plan, RequestError> {
         let invalid = |message: String| RequestError::new("invalid_arguments", message);
-        let (root, kind, timeout, log) = if let ToolCall::Build(request) = call {
+        let (root, kind, timeout, runtime, log) = if let ToolCall::Build(request) = call {
             let build =
                 crate::tools::build::plan_build(&self.ctx, request).map_err(|e| invalid(e.message.to_string()))?;
             let log = crate::build::log_path(&self.store_dir, id)
                 .map_err(|error| RequestError::store(&StoreError::Io(error)))?;
-            (build.root, Kind::Build, build.plan.timeout, Some(log))
+            (build.root, Kind::Build, build.plan.timeout, None, Some(log))
         } else {
             let root = self
                 .ctx
                 .broker
                 .resolve(&ProjectHint::from_request(call.project()))
                 .map_err(|error| invalid(error.to_string()))?;
-            let timeout = self
-                .settings
-                .check_wait
-                .unwrap_or_else(|| Duration::from_millis(self.ctx.broker.request_timeout_millis()));
-            (root, Kind::Check, timeout, None)
+            let runtime = Duration::from_millis(self.ctx.broker.request_timeout_millis());
+            match self.settings.check_wait {
+                Some(wait) => (root, Kind::Check, wait, Some(runtime), None),
+                None => (root, Kind::Check, runtime, None, None),
+            }
         };
         let text = |path: PathBuf| {
             path.into_os_string()
@@ -566,6 +566,7 @@ impl RequestRunner {
             root: text(root)?,
             kind,
             timeout,
+            runtime,
             log: log.map(text).transpose()?,
         })
     }
@@ -707,13 +708,9 @@ impl RequestRunner {
                     crate::project_lock::TurnRefused::Expired { blocked_by: None },
                 ));
             }
-            if self.settings.check_wait.is_some() {
-                let runtime = Duration::from_millis(self.ctx.broker.request_timeout_millis());
-                deadline_at = at.saturating_add(millis(runtime));
-            }
-            match self.store.start(row.id.clone(), at, Some(deadline_at)).await {
-                Ok(true) => {}
-                Ok(false) => return Reached::Lost,
+            match self.store.start(row.id.clone(), at).await {
+                Ok(Some(deadline)) => deadline_at = deadline,
+                Ok(None) => return Reached::Lost,
                 Err(error) => return Reached::Store(error),
             }
             Reached::Ran(with_deadline(until(deadline_at), Box::pin(call.execute(&self.ctx, &row.id))).await)
@@ -978,6 +975,8 @@ struct Plan {
     root: String,
     kind: Kind,
     timeout: Duration,
+    /// A separate execution budget for a check that waits under its own deadline.
+    runtime: Option<Duration>,
     log: Option<String>,
 }
 

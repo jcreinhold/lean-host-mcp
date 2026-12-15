@@ -441,8 +441,11 @@ the rows an earlier server left, once the server holds the store.
 
 `runtime.request_timeout_millis` normally covers project admission, option lookup, opening, mailbox admission and the
 wait behind earlier jobs. If `requests.check_wait_secs` is set, a named check waits for its project read turn under that
-separate deadline. Within the same cancellation scope the runner commits the start and fresh runtime deadline in one
-SQLite update. It holds the read turn continuously through the tool call. Recovery leaves queued deadlines intact.
+separate deadline. The insert records that deadline and the execution budget together. Builds, checks without a
+separate wait and rows from schema version 1 have a null budget and keep their submission deadline. On admission a
+single SQLite update records the start, applies any stored budget and returns the deadline the runner uses. The
+runner holds the same read turn and cancellation scope through the tool call. Recovery uses the original policy even
+if the settings changed.
 Worker operation timeouts are separate. An expired queued job returns `queue_wait_timeout` and never runs: the actor and
 the caller share one start-or-expire decision. Once a job starts, the worker's limits apply. Cancelling a running job
 waits for the worker's cleanup reply. Dropping the caller's future also cancels, and the actor keeps the slot until
@@ -454,6 +457,7 @@ the actor operation never started, though the option lookup may have run.
 | An expired queued job never starts, only one of expiry and start wins, and a started job does not expire in the queue. | `project/tests.rs`: `expired_queue_entry_never_starts`, `queue_expiry_race_has_only_one_winner`, `started_job_is_not_expired_by_queue_deadline` |
 | The queue deadline covers both admission and the wait for the actor. | `project/tests.rs`: `queue_deadline_includes_both_admission_and_actor_wait` |
 | With a separate wait limit a named check stays queued through a long build and gets its full runtime on admission. | `requests/tests.rs`: `named_check_keeps_its_turn_and_gets_its_full_runtime_after_a_build` |
+| Recovery keeps each queued check's original deadline policy across restarts and the version 1 migration. | `requests/tests.rs`: `recovery_keeps_the_submitted_wait_and_runtime_across_config_changes`, `recovery_keeps_the_submission_deadline_of_a_version_one_check`; `tests/requests.rs`: `recovered_checks_run_under_the_submitted_deadline` |
 | Mailbox admission goes in arrival order, and a cancelled waiter removes only itself. | `project/tests.rs`: `mailbox_admission_is_fifo_and_cancellation_removes_only_its_waiter` |
 | Cancelling a running job waits for the actor's cleanup, and a dropped HTTP call stops Lean. | `project/tests.rs`: `cancellation_of_running_message_waits_for_actor_cleanup`; `tests/http_transport.rs`: `streamable_http_dropped_running_call_stops_lean_and_drains` |
 
@@ -527,5 +531,6 @@ summary of each call without its content.
 | Request synonyms map to one canonical shape, and canonical fields win. | `tools/request_aliases.rs`: `canonical_fields_win_over_synonyms`, `declaration_accepts_declaration_for_name_and_maps_field_synonyms`, `kind_synonyms_and_cross_tool_hints` |
 | The tool catalog documents each semantic tool. | `tools/semantic.rs`: `tool_catalog_documents_semantic_surface` |
 | The server reads config only at the Lake root, the local file wins per key, a file that does not parse stops startup and is named, and an empty variable counts as unset. | `config_file.rs`: `only_the_lake_root_is_read`, `local_file_overrides_the_tracked_file_per_key`, `a_file_that_does_not_parse_is_an_error_naming_it`, `a_setting_treats_an_empty_env_var_as_unset` |
+| `config check` enforces the same named check wait limits as startup. | `cli/config_init.rs`: `check_validates_the_named_check_wait_at_both_limits` |
 | The generated reference and the defaults match the code. | `config_schema.rs`: `operations_md_reference_table_is_in_sync`, `generated_defaults_match_builtin_constants` |
 | `install` writes only the local file and refuses to rewrite a broken one. | `cli/install.rs`: `install_records_its_paths_in_the_local_file_only`, `install_refuses_to_rewrite_a_broken_local_file` |

@@ -244,6 +244,11 @@ server whose parent changed, the listing suggests `kill -TERM <pid>` for that ex
 Version 0.22 supports only Lean 4.37.0. If the project still pins Lean 4.36.0, keep the 0.21 server and worker.
 For Lean 4.30.0 through 4.35.0, keep 0.20. On those pins `install` refuses before changing the project.
 
+**The request database upgrade is one-way.** The first 0.22 server to open `store/requests.sqlite3` upgrades schema
+version 1 to version 2. It keeps all rows and their existing deadlines. A 0.21 server refuses to open the upgraded
+database. If you need to return to 0.21, keep its store separate and use `install --dir DIR` with a new directory for
+0.22. A new store has no record of earlier request IDs.
+
 1. Stop the server and any build on the project. The server and `install` both need exclusive access to the store.
 2. Move the project to Lean 4.37.0 and install that toolchain through elan.
 3. Run `lean-host-mcp install --lake-root PROJECT` with the 0.22 binary. This builds the worker and its shims for the
@@ -351,8 +356,9 @@ A runtime or controller failure a client can act on returns `data: null` and an 
 | I/O and config errors, broken invariants, an unusable Lake project | MCP error |
 
 When builds routinely take longer than a check's runtime, set `[requests] check_wait_secs` to cover the expected queue.
-Use a request ID or `lean_run` and follow the same ID with `lean_get`. The change takes effect at server start. The read
-turn still excludes builds, and neither the worker count nor the time allowed to run a check increases.
+Use a request ID or `lean_run` and follow the same ID with `lean_get`. The change takes effect for new requests after
+restart. A queued check keeps the deadline and runtime policy it had at submission. The read turn still excludes
+builds, and neither the worker count nor the time allowed to run a check increases.
 
 An expired named check with `project_admission_timeout` and no `started_at` never got its turn. A new ID can request
 that check again. A mailbox or worker queue timeout can occur after earlier steps ran. Inspect the original row and

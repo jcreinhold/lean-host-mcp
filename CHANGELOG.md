@@ -15,6 +15,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   Worker protocol 15 is unchanged. Run `install` again to build the worker, host shims and proof-search runtime for
   the new toolchain. Projects on Lean 4.36.0 should stay on 0.21.0. See
   [upgrading to 0.22](https://github.com/jcreinhold/lean-host-mcp/blob/main/docs/operations.md#upgrading-to-022).
+- On first open the server upgrades `requests.sqlite3` from schema version 1 to version 2. Existing rows keep their
+  deadlines. Version 0.21 refuses the upgraded database. Use a separate store if you need to return to 0.21.
 - Rust callers constructing `RequestSettings` by literal must supply `check_wait`. Set it to `None` for the old
   behavior. The default configuration and the MCP request format stay the same.
 
@@ -28,6 +30,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Read the version 6 `.ilean` indexes Lean 4.37.0 writes for project references and declaration ranges.
 - Update the locked `serde_json` dependency to 1.0.157 to address the advisories reported by `cargo deny`.
+
+### Fixed
+
+- A queued check now keeps its original deadline policy and execution budget when the server restarts with different
+  settings. `config check` rejects `check_wait_secs` outside 1 to 86400, as startup does.
 
 ## [0.21.0] - 2026-11-29
 

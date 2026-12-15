@@ -199,22 +199,37 @@ fn settings_keep_defaults_and_refuse_zero() {
     }
 }
 
-fn check_runner(
-    settings: RequestSettings,
-) -> anyhow::Result<(tempfile::TempDir, std::sync::Arc<super::RequestRunner>)> {
-    use crate::broker::{BrokerConfig, ProjectBroker};
-    use crate::tools::{ToolConfig, ToolContext};
-
+fn check_project() -> anyhow::Result<tempfile::TempDir> {
     let dir = tempfile::tempdir()?;
-    let root = dir.path().canonicalize()?;
+    let root = dir.path();
     std::fs::write(root.join("lakefile.lean"), "package status\n")?;
     std::fs::write(root.join("lean-toolchain"), "leanprover/lean4:v4.37.0\n")?;
     std::fs::write(root.join("lake-manifest.json"), "{}\n")?;
+    Ok(dir)
+}
+
+fn open_runner(
+    dir: &tempfile::TempDir,
+    settings: RequestSettings,
+    runtime: crate::ProjectRuntimeConfig,
+) -> anyhow::Result<std::sync::Arc<super::RequestRunner>> {
+    use crate::broker::{BrokerConfig, ProjectBroker};
+    use crate::tools::{ToolConfig, ToolContext};
+
+    let root = dir.path().canonicalize()?;
     let ctx = ToolContext {
-        broker: ProjectBroker::new(BrokerConfig::serving(root.clone())),
+        broker: ProjectBroker::new_with_runtime_config(BrokerConfig::serving(root.clone()), runtime),
         config: ToolConfig::default(),
     };
-    Ok((dir, super::RequestRunner::open(ctx, &root, settings)?))
+    Ok(super::RequestRunner::open(ctx, &root, settings)?)
+}
+
+fn check_runner(
+    settings: RequestSettings,
+) -> anyhow::Result<(tempfile::TempDir, std::sync::Arc<super::RequestRunner>)> {
+    let dir = check_project()?;
+    let runner = open_runner(&dir, settings, crate::ProjectRuntimeConfig::default())?;
+    Ok((dir, runner))
 }
 
 async fn hold_build(runner: &super::RequestRunner) -> anyhow::Result<crate::project_lock::WriteTurn> {
@@ -312,5 +327,101 @@ async fn default_check_keeps_its_submission_deadline() -> anyhow::Result<()> {
     assert_eq!(done.state, super::State::Done);
     assert_eq!(queued.deadline_at, queued.created_at + runtime);
     assert_eq!(done.deadline_at, queued.deadline_at);
+    Ok(())
+}
+
+#[tokio::test]
+async fn recovery_keeps_the_submitted_wait_and_runtime_across_config_changes() -> anyhow::Result<()> {
+    use std::time::Duration;
+
+    let separate = RequestSettings {
+        check_wait: Some(Duration::from_secs(3600)),
+        ..RequestSettings::default()
+    };
+    let shared = RequestSettings::default();
+    for (before, after) in [(separate, shared), (shared, separate), (separate, separate)] {
+        let (dir, runner) = check_runner(before)?;
+        let runtime = i64::try_from(runner.ctx.broker.request_timeout_millis())?;
+        let build = hold_build(&runner).await?;
+        let queued = runner
+            .run(
+                ID,
+                "lean_status",
+                object(json!({"kind":"project","include":["toolchain"]}))?,
+                None,
+            )
+            .await
+            .map_err(|e| anyhow::anyhow!(e.message))?;
+        runner.shutdown().await;
+        drop(build);
+        drop(runner);
+
+        let changed = crate::ProjectRuntimeConfig::from_env_with_file(
+            &crate::config_file::RuntimeFileConfig {
+                request_timeout_millis: Some(30_000),
+                ..Default::default()
+            },
+            1,
+        )?;
+        let runner = open_runner(&dir, after, changed)?;
+        let build = hold_build(&runner).await?;
+        runner.recover().await?;
+        assert_eq!(runner.store().get(ID.to_owned()).await?, Some(queued.clone()));
+        drop(build);
+        let done = runner
+            .wait(ID, Some(Duration::from_secs(5)))
+            .await
+            .map_err(|e| anyhow::anyhow!(e.message))?;
+        assert_eq!(done.state, super::State::Done);
+        assert_ne!(runner.stored_reply(&done).is_error, Some(true));
+        let start = done.started_at.ok_or_else(|| anyhow::anyhow!("check never started"))?;
+        let expected = if before.check_wait.is_some() {
+            start + runtime
+        } else {
+            queued.deadline_at
+        };
+        assert_eq!(done.deadline_at, expected, "{before:?} -> {after:?}");
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn recovery_keeps_the_submission_deadline_of_a_version_one_check() -> anyhow::Result<()> {
+    use std::time::Duration;
+
+    let dir = check_project()?;
+    let root = dir.path().canonicalize()?;
+    let conn = rusqlite::Connection::open(root.join(super::store::DATABASE_NAME))?;
+    conn.execute_batch(super::store::SCHEMA_V1)?;
+    conn.pragma_update(None, "user_version", 1)?;
+    let now = super::now_millis();
+    let deadline = now + 60_000;
+    let args = object(json!({"kind":"project","include":["toolchain"]}))?;
+    conn.execute(
+        "INSERT INTO requests(id, tool, intent, arguments, root, kind, state, created_at, deadline_at)
+         VALUES (?1, 'lean_status', ?2, ?3, ?4, 'check', 'queued', ?5, ?6)",
+        rusqlite::params![
+            ID,
+            intent("lean_status", &args),
+            serde_json::to_string(&args)?,
+            root.to_string_lossy(),
+            now,
+            deadline
+        ],
+    )?;
+    drop(conn);
+    let settings = RequestSettings {
+        check_wait: Some(Duration::from_secs(3600)),
+        ..RequestSettings::default()
+    };
+    let runner = open_runner(&dir, settings, crate::ProjectRuntimeConfig::default())?;
+    runner.recover().await?;
+    let done = runner
+        .wait(ID, Some(Duration::from_secs(5)))
+        .await
+        .map_err(|e| anyhow::anyhow!(e.message))?;
+    assert_eq!(done.state, super::State::Done);
+    assert_ne!(runner.stored_reply(&done).is_error, Some(true));
+    assert_eq!(done.deadline_at, deadline);
     Ok(())
 }
