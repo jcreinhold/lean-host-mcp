@@ -208,7 +208,7 @@ fn check_runner(
     let dir = tempfile::tempdir()?;
     let root = dir.path().canonicalize()?;
     std::fs::write(root.join("lakefile.lean"), "package status\n")?;
-    std::fs::write(root.join("lean-toolchain"), "leanprover/lean4:v4.36.0\n")?;
+    std::fs::write(root.join("lean-toolchain"), "leanprover/lean4:v4.37.0\n")?;
     std::fs::write(root.join("lake-manifest.json"), "{}\n")?;
     let ctx = ToolContext {
         broker: ProjectBroker::new(BrokerConfig::serving(root.clone())),

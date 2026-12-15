@@ -385,8 +385,10 @@ file or a shared library, or compares two file times. The outline's comparison i
 
 `ilean.rs` reads the `.ilean` indexes that `lake build` writes, without a worker. Project-scope
 `lean_lookup(kind="references")` reads them instead of elaborating every source, and the declaration outline adds an
-index's declarations to a source outline. The reader accepts only version 5 (`Lean/Server/References.lean`); its module
-docs give the schema. Callers hold the project's read turn, so no build writes an index while it is read.
+index's declarations to a source outline. The reader accepts only version 6 (`Lean/Server/References.lean`). In the JSON
+`references` array, Lean alternates each identifier with its reference info. The reader matches constants by exact
+name, skips local variables and decodes locations only for matches (`Lean/Data/Lsp/Internal.lean`). Callers hold the
+project's read turn, so no build writes an index while it is read.
 
 A reference reply reads every index in the root package's import directory, the last import root, and counts each index
 it cannot read. Lake writes each dependency's indexes under that dependency's own root, so the scan reads none of them.
@@ -404,11 +406,11 @@ scan runs serially under `spawn_blocking`; revisit that if a real scan passes on
 
 | Invariant | Test |
 | --- | --- |
-| A lookup finds definitions and uses across modules and skips local variables and other names. | `ilean.rs`: `resolves_def_and_usages_across_modules`, `ignores_fvar_keys_and_mismatched_consts`, `a_module_without_hits_forms_no_group`, `null_definition_yields_only_usages` |
+| A lookup finds definitions and uses across modules and skips local variables and other names. | `ilean.rs`: `resolves_def_and_usages_across_modules`, `only_exact_constant_names_match`, `ignores_fvar_keys_and_mismatched_consts`, `a_module_without_hits_forms_no_group`, `null_definition_yields_only_usages` |
 | An unbuilt project, a missing index and a bad index each get their own outcome, and a bad index is skipped and counted. | `ilean.rs`: `unbuilt_project_reports_not_built`, `malformed_file_is_skipped_not_fatal`, `declarations_in_module_finds_no_missing_module_index`, `declarations_in_module_finds_nothing_in_an_unbuilt_project` |
 | A module's index lies on the first import root that holds its package. | `ilean.rs`: `a_module_index_lies_on_the_first_root_that_holds_its_package` |
-| Only version 5 parses, wherever the version field sits. | `ilean.rs`: `unknown_version_is_rejected_with_typed_error`, `version_may_be_the_last_field`, `future_version_with_unreadable_shape_is_unsupported`, `missing_version_is_a_json_error` |
-| Coordinate arrays have exact lengths, and each part of an index parses alone. | `ilean.rs`: `location_array_arity_is_bounded`, `declaration_info_array_arity_is_exact`, `projections_are_independent`, `declarations_in_module_reads_decl_ranges_from_ilean` |
+| Only version 6 parses, wherever the version field sits. | `ilean.rs`: `unknown_version_is_rejected_with_typed_error`, `version_may_be_the_last_field`, `future_version_with_unreadable_shape_is_unsupported`, `missing_version_is_a_json_error` |
+| Identifiers and reference info come in pairs, coordinate arrays have exact lengths, and each part of an index parses alone. | `ilean.rs`: `malformed_reference_pairs_are_rejected`, `location_array_arity_is_bounded`, `declaration_info_array_arity_is_exact`, `projections_are_independent`, `declarations_in_module_reads_decl_ranges_from_ilean` |
 | A reference reply names the source Lake reads, leaves out modules Lake names no source for, and says it comes from the last build. | `tools/position.rs`: `project_references_name_the_file_lake_reads`, `project_references_leave_out_modules_lake_names_no_source_for`, `project_references_say_they_come_from_the_last_build` |
 | The outline drops the rows of an index older than its source. | `ilean.rs`: `a_source_edited_after_its_index_is_newer` |
 

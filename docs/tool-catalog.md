@@ -45,7 +45,7 @@ The five semantic tools reply with:
   "data": { "...": "the mode's result" },
   "errors": [],
   "trust": {
-    "project_root": "/abs/project", "session_id": "short-run-…", "lean_toolchain": "leanprover/lean4:v4.36.0",
+    "project_root": "/abs/project", "session_id": "short-run-…", "lean_toolchain": "leanprover/lean4:v4.37.0",
     "source_sha256": "…",
     "artifacts": [{ "artifact": "source", "scope": "file", "status": "edit_fresh", "path": "Demo.lean", "content_sha256": "…" }]
   }

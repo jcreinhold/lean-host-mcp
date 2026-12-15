@@ -239,26 +239,22 @@ server whose parent changed, the listing suggests `kill -TERM <pid>` for that ex
 
 ## Upgrade
 
-### Upgrading to 0.21
+### Upgrading to 0.22
 
-A 0.21 server and its worker upgrade together, with lean-rs 0.15, lean-semantic-search 0.12 and worker protocol 15.
-lean-rs 0.15 supports only Lean 4.36.0, and so does 0.21: a project that pins Lean 4.30.0 through 4.35.0 stays on 0.20
-until it moves to 4.36.0. On such a pin `install` refuses before it changes anything, so the 0.20 installation stays as
-it was. The tools and the configuration do not change.
+Version 0.22 supports only Lean 4.37.0. If the project still pins Lean 4.36.0, keep the 0.21 server and worker.
+For Lean 4.30.0 through 4.35.0, keep 0.20. On those pins `install` refuses before changing the project.
 
-1. Stop the server and any build on the project. A 0.21 server, and `install`, refuse to start while a 0.20 server holds
-   the store.
-2. Run `lean-host-mcp install --lake-root PROJECT` with the new binary. It builds a worker in a new generation, since
-   another release built the old one, and builds the new proof-search runtime into a new entry in the store's
-   `semantic-runtimes/`; the old entry stays there unused. Use `install-worker` for a worker installed on its own.
-3. Start the server again.
+1. Stop the server and any build on the project. The server and `install` both need exclusive access to the store.
+2. Move the project to Lean 4.37.0 and install that toolchain through elan.
+3. Run `lean-host-mcp install --lake-root PROJECT` with the 0.22 binary. This builds the worker and its shims for the
+   new toolchain and prepares lean-semantic-search 0.13.0 under `store/semantic-runtimes/`. Use `install-worker` for
+   a worker installed on its own. Worker protocol 15 is unchanged, but a 4.36.0 worker cannot serve 4.37.0.
+4. Start the installed server and rebuild the project through `lean_build`.
 
-`install-worker --prune` now needs `--lake-root`, and keeps the worker for the toolchain that project pins even when
-this release cannot load it. In a worker directory that several projects share, it keeps only the named project's pin:
-prune a shared directory only with a release whose window holds every pin the directory serves.
-
-In Rust, `lean-host-mcp-worker`'s `Deployment` now holds the lean-rs 0.15 `LeanWorkerPreparedHostArtifacts`, so code
-that uses it must build against lean-rs 0.15.
+The MCP requests and default deadlines stay the same. Set `[requests] check_wait_secs` to give named checks a separate
+limit for waiting behind builds. Rust callers that construct `RequestSettings` by literal can set `check_wait: None` to
+keep the previous behavior. Code that uses `Deployment` from `lean-host-mcp-worker` now needs the lean-rs 0.16.0
+`LeanWorkerPreparedHostArtifacts` type.
 
 ### Installing workers
 
@@ -284,7 +280,8 @@ test, and only then becomes current; a failure leaves the old one current.
 - `--clean` removes every worker, or one with `--toolchain <id>`. It never touches source.
 - `--prune` removes only workers outside the supported window, and keeps the worker for the toolchain that the
   `--lake-root` project pins, which an older release may serve. It needs `--lake-root`. `--list` and `--prune` skip a
-  directory with no `current-generation`.
+  directory with no `current-generation`. In a shared directory, prune only with a release that supports every other
+  project's pin.
 
 ### Elan toolchains
 
@@ -322,7 +319,7 @@ A missing, stale or incompatible worker refuses before it starts, with one line 
 with the command that fixes it:
 
 ```text
-no worker for leanprover/lean4:v4.36.0 in /work/project/.local/lean-host-mcp/workers (an install by an older lean-host-mcp must be redone); run: /work/project/.local/lean-host-mcp/bin/lean-host-mcp install --lake-root /work/project
+no worker for leanprover/lean4:v4.37.0 in /work/project/.local/lean-host-mcp/workers (an install by an older lean-host-mcp must be redone); run: /work/project/.local/lean-host-mcp/bin/lean-host-mcp install --lake-root /work/project
 ```
 
 Stop the server, run that command, and start the server again. A protocol mismatch is a `runtime_unavailable` reply that

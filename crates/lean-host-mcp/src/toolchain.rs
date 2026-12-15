@@ -1207,7 +1207,7 @@ mod tests {
     #[test]
     fn selected_generation_requires_the_installed_worker_before_admission() {
         let root = tempfile::tempdir().unwrap();
-        let pin = ToolchainId::parse("v4.36.0").unwrap();
+        let pin = ToolchainId::parse("v4.37.0").unwrap();
         let slot = root.path().join(pin.as_str());
         let generation = slot.join("generation-example");
         fs::create_dir_all(&generation).unwrap();

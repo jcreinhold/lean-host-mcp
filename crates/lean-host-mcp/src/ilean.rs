@@ -26,7 +26,7 @@
 //! (`find_references`) maps those signals onto the response envelope. Callers
 //! hold the project's read turn, so no build writes an index while it is read.
 //!
-//! Schema reference (Lean v4.31.0-rc1):
+//! Schema reference (Lean v4.37.0):
 //! `src/lean/Lean/Data/Lsp/Internal.lean` (`RefIdent`, `RefInfo`, `ModuleRefs`),
 //! `src/lean/Lean/Server/References.lean` (`Ilean` / `Ilean.load`).
 
@@ -41,7 +41,7 @@ use walkdir::WalkDir;
 
 /// Only this `.ilean` format version is understood. A different version is
 /// rejected rather than parsed into a silent wrong answer.
-const SUPPORTED_VERSION: u64 = 5;
+const SUPPORTED_VERSION: u64 = 6;
 
 /// Whether a resolved location is a definition site or a use site.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -166,7 +166,6 @@ pub(crate) fn references_to(roots: &[PathBuf], name: &str) -> ReferenceIndex {
     };
     found.status = IndexStatus::Present;
 
-    let matcher = KeyMatcher::new(name);
     for entry in WalkDir::new(package_dir)
         .into_iter()
         .filter_map(std::result::Result::ok)
@@ -175,7 +174,7 @@ pub(crate) fn references_to(roots: &[PathBuf], name: &str) -> ReferenceIndex {
         if !entry.file_type().is_file() || index_path.extension().is_none_or(|ext| ext != "ilean") {
             continue;
         }
-        let Ok(module) = load_references(index_path, &matcher) else {
+        let Ok(module) = load_references(index_path, name) else {
             found.modules_skipped = found.modules_skipped.saturating_add(1);
             continue;
         };
@@ -276,7 +275,7 @@ fn classify_parse_failure(path: &Path, bytes: &[u8], source: serde_json::Error) 
 }
 
 /// Read, parse, and version-gate one `.ilean` file, keeping only the hits for
-/// the name `matcher` describes.
+/// `name`.
 ///
 /// # Errors
 ///
@@ -285,9 +284,9 @@ fn classify_parse_failure(path: &Path, bytes: &[u8], source: serde_json::Error) 
 /// when `version` is not [`SUPPORTED_VERSION`]. A document that parses but
 /// carries the wrong version is discarded whole — including any hits already
 /// collected from it — so an unknown format never yields a wrong answer.
-fn load_references(path: &Path, matcher: &KeyMatcher<'_>) -> Result<ModuleReferences, IleanError> {
+fn load_references(path: &Path, name: &str) -> Result<ModuleReferences, IleanError> {
     let bytes = read_bytes(path)?;
-    let doc = parse_references(&bytes, matcher).map_err(|source| classify_parse_failure(path, &bytes, source))?;
+    let doc = parse_references(&bytes, name).map_err(|source| classify_parse_failure(path, &bytes, source))?;
     match version_verdict(path, doc.version) {
         Some(error) => Err(error),
         None => Ok(doc),
@@ -297,9 +296,9 @@ fn load_references(path: &Path, matcher: &KeyMatcher<'_>) -> Result<ModuleRefere
 /// Drive the seeded parse. `serde_json` has no `from_slice_seed`, so this
 /// reproduces what `from_slice` does — including `end()`, which is what rejects
 /// trailing content after the document.
-fn parse_references(bytes: &[u8], matcher: &KeyMatcher<'_>) -> Result<ModuleReferences, serde_json::Error> {
+fn parse_references(bytes: &[u8], name: &str) -> Result<ModuleReferences, serde_json::Error> {
     let mut deserializer = serde_json::Deserializer::from_slice(bytes);
-    let parsed = ModuleReferencesSeed { matcher }.deserialize(&mut deserializer)?;
+    let parsed = ModuleReferencesSeed { name }.deserialize(&mut deserializer)?;
     deserializer.end()?;
     Ok(parsed)
 }
@@ -336,50 +335,6 @@ fn module_index(roots: &[PathBuf], module: &str) -> Option<PathBuf> {
         root.join(module.split('.').collect::<PathBuf>())
             .with_extension("ilean"),
     )
-}
-
-/// Precomputed state for testing one `references` map key against the query.
-///
-/// A key is itself a compressed-JSON object — the externally-tagged `RefIdent`:
-/// `{"c":{"m":definingModule,"n":ident}}` for a global name, or
-/// `{"f":{"m":module,"i":id}}` for a local fvar. Only `const` keys participate
-/// in find-references; fvars and malformed keys are ignored.
-///
-/// Two stages, because the exact test is a JSON parse and almost every key
-/// fails: a cheap necessary condition first, the exact one only for survivors.
-struct KeyMatcher<'a> {
-    name: &'a str,
-    /// The substring gate, when the name is its own JSON encoding.
-    ///
-    /// `None` when `name` contains a byte JSON must escape, because then it is
-    /// *not* a substring of its encoded form and the gate would be unsound —
-    /// every key goes straight to the exact parse instead. (The old
-    /// `key.contains(name)` gate had no such guard, so it silently missed names
-    /// containing a quote or backslash.)
-    gate: Option<&'a str>,
-}
-
-impl<'a> KeyMatcher<'a> {
-    fn new(name: &'a str) -> Self {
-        let needs_escape = name.bytes().any(|byte| byte == b'"' || byte == b'\\' || byte < 0x20);
-        Self {
-            name,
-            gate: (!needs_escape).then_some(name),
-        }
-    }
-
-    /// True when `key` is a `const` `RefIdent` whose identifier equals the
-    /// query. Allocates nothing on the overwhelmingly common non-matching path,
-    /// and borrows the identifier out of `key` on the matching one.
-    fn matches(&self, key: &str) -> bool {
-        if self.gate.is_some_and(|needle| !key.contains(needle)) {
-            return false;
-        }
-        match serde_json::from_str::<RefIdentKey<'_>>(key) {
-            Ok(RefIdentKey::Const { n }) => n.as_ref() == self.name,
-            Ok(RefIdentKey::Fvar {}) | Err(_) => false,
-        }
-    }
 }
 
 /// Project a raw index location onto a [`ReferenceLocation`].
@@ -419,25 +374,14 @@ struct VersionProbe {
     version: u64,
 }
 
-/// The compressed-JSON `RefIdent` used as a `references` map key, parsed from
-/// its externally-tagged form. Only the const identifier `n` is read; the
-/// defining module and the fvar payload are intentionally ignored.
+/// Lean encodes a constant as `[0, module, name]` and a local as `[1, module, id]`.
+/// Borrow the strings unless the JSON decoder needs to unescape them.
 #[derive(Deserialize)]
-enum RefIdentKey<'a> {
-    #[serde(rename = "c")]
-    Const {
-        /// Borrowed out of the key unless the name carries a JSON escape, in
-        /// which case serde unescapes into an owned string.
-        #[serde(borrow)]
-        n: Cow<'a, str>,
-    },
-    #[serde(rename = "f")]
-    Fvar {},
-}
+struct RefIdent<'a>(u8, #[serde(borrow)] Cow<'a, str>, #[serde(borrow)] Cow<'a, str>);
 
 /// One module's contribution to a reference query, and nothing else.
 ///
-/// The point of the type is what it *lacks*: no map of every key in the file,
+/// The point of the type is what it *lacks*: no list of every identifier in the file,
 /// no locations for names nobody asked about. `hits` is O(matching locations),
 /// never O(entries in the file).
 struct ModuleReferences {
@@ -490,24 +434,24 @@ impl<'de> Deserialize<'de> for DocField {
 ///
 /// The query name is a runtime value, so a plain `Deserialize` impl cannot see
 /// it — hence a seed. This is the whole optimization: the reader still walks
-/// every byte of `references` (it must, to find the end of the map), but it
+/// every byte of `references` (it must, to find the end of the array), but it
 /// builds a value only for entries that match.
-struct ModuleReferencesSeed<'m, 'a> {
-    matcher: &'m KeyMatcher<'a>,
+struct ModuleReferencesSeed<'a> {
+    name: &'a str,
 }
 
-impl<'de> de::DeserializeSeed<'de> for ModuleReferencesSeed<'_, '_> {
+impl<'de> de::DeserializeSeed<'de> for ModuleReferencesSeed<'_> {
     type Value = ModuleReferences;
 
     fn deserialize<D>(self, deserializer: D) -> Result<ModuleReferences, D::Error>
     where
         D: Deserializer<'de>,
     {
-        struct DocVisitor<'m, 'a> {
-            matcher: &'m KeyMatcher<'a>,
+        struct DocVisitor<'a> {
+            name: &'a str,
         }
 
-        impl<'de> Visitor<'de> for DocVisitor<'_, '_> {
+        impl<'de> Visitor<'de> for DocVisitor<'_> {
             type Value = ModuleReferences;
 
             fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -539,7 +483,7 @@ impl<'de> de::DeserializeSeed<'de> for ModuleReferencesSeed<'_, '_> {
                             if hits.is_some() {
                                 return Err(de::Error::duplicate_field("references"));
                             }
-                            hits = Some(map.next_value_seed(MatchingEntriesSeed { matcher: self.matcher })?);
+                            hits = Some(map.next_value_seed(MatchingEntriesSeed { name: self.name })?);
                         }
                         DocField::Other => {
                             map.next_value::<de::IgnoredAny>()?;
@@ -554,97 +498,59 @@ impl<'de> de::DeserializeSeed<'de> for ModuleReferencesSeed<'_, '_> {
             }
         }
 
-        deserializer.deserialize_map(DocVisitor { matcher: self.matcher })
+        deserializer.deserialize_map(DocVisitor { name: self.name })
     }
 }
 
-/// Deserializes the `references` map, keeping only matching entries.
-struct MatchingEntriesSeed<'m, 'a> {
-    matcher: &'m KeyMatcher<'a>,
+/// Lean alternates identifiers and reference info in one flat array. Consume
+/// both halves of each pair, decoding locations only for the queried constant.
+struct MatchingEntriesSeed<'a> {
+    name: &'a str,
 }
 
-impl<'de> de::DeserializeSeed<'de> for MatchingEntriesSeed<'_, '_> {
+impl<'de> de::DeserializeSeed<'de> for MatchingEntriesSeed<'_> {
     type Value = Vec<(RefKind, LocationRaw)>;
 
     fn deserialize<D>(self, deserializer: D) -> Result<Self::Value, D::Error>
     where
         D: Deserializer<'de>,
     {
-        struct EntriesVisitor<'m, 'a> {
-            matcher: &'m KeyMatcher<'a>,
+        struct EntriesVisitor<'a> {
+            name: &'a str,
         }
 
-        impl<'de> Visitor<'de> for EntriesVisitor<'_, '_> {
+        impl<'de> Visitor<'de> for EntriesVisitor<'_> {
             type Value = Vec<(RefKind, LocationRaw)>;
 
             fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-                formatter.write_str("an .ilean references map")
+                formatter.write_str("alternating .ilean identifiers and reference info")
             }
 
-            fn visit_map<A>(self, mut map: A) -> Result<Self::Value, A::Error>
+            fn visit_seq<A>(self, mut seq: A) -> Result<Self::Value, A::Error>
             where
-                A: de::MapAccess<'de>,
+                A: de::SeqAccess<'de>,
             {
-                // No capacity hint: a hit is rare, and pre-sizing to the map
-                // would reintroduce the allocation this design removes.
                 let mut hits = Vec::new();
-                while let Some(matched) = map.next_key_seed(KeyMatchSeed { matcher: self.matcher })? {
-                    if matched {
-                        let info: RefInfoRaw = map.next_value()?;
+                while let Some(RefIdent(kind, _module, ident)) = seq.next_element()? {
+                    if kind > 1 {
+                        return Err(de::Error::custom("unknown .ilean reference kind"));
+                    }
+                    let missing = || de::Error::custom("missing .ilean reference info");
+                    if kind == 0 && ident == self.name {
+                        let info = seq.next_element::<RefInfoRaw>()?.ok_or_else(missing)?;
                         if let Some(definition) = info.definition {
                             hits.push((RefKind::Def, definition));
                         }
                         hits.extend(info.usages.into_iter().map(|usage| (RefKind::Ref, usage)));
                     } else {
-                        // `ignore_value`: a non-recursive byte scan that
-                        // allocates nothing.
-                        map.next_value::<de::IgnoredAny>()?;
+                        seq.next_element::<de::IgnoredAny>()?.ok_or_else(missing)?;
                     }
                 }
                 Ok(hits)
             }
         }
 
-        deserializer.deserialize_map(EntriesVisitor { matcher: self.matcher })
-    }
-}
-
-/// Answers "is this key the queried name?" without keeping the key.
-///
-/// `serde_json` hands map keys to the visitor as a transient `&str` in a reused
-/// scratch buffer, so consuming it and returning a `bool` costs no allocation —
-/// which is what makes skipping ~400k keys per project nearly free.
-struct KeyMatchSeed<'m, 'a> {
-    matcher: &'m KeyMatcher<'a>,
-}
-
-impl<'de> de::DeserializeSeed<'de> for KeyMatchSeed<'_, '_> {
-    type Value = bool;
-
-    fn deserialize<D>(self, deserializer: D) -> Result<bool, D::Error>
-    where
-        D: Deserializer<'de>,
-    {
-        struct KeyMatchVisitor<'m, 'a> {
-            matcher: &'m KeyMatcher<'a>,
-        }
-
-        impl Visitor<'_> for KeyMatchVisitor<'_, '_> {
-            type Value = bool;
-
-            fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-                formatter.write_str("a compressed-JSON RefIdent map key")
-            }
-
-            fn visit_str<E>(self, value: &str) -> Result<bool, E>
-            where
-                E: de::Error,
-            {
-                Ok(self.matcher.matches(value))
-            }
-        }
-
-        deserializer.deserialize_str(KeyMatchVisitor { matcher: self.matcher })
+        deserializer.deserialize_seq(EntriesVisitor { name: self.name })
     }
 }
 
@@ -852,17 +758,6 @@ mod tests {
         vec![project.path().join(IMPORT_DIR)]
     }
 
-    /// A `references` key as Lean writes it: compressed JSON, itself a string.
-    /// Built through `serde_json` rather than `format!` so the escaping in the
-    /// escaped-name case is the encoder's, not the test author's.
-    fn const_key(module: &str, name: &str) -> String {
-        serde_json::json!({ "c": { "m": module, "n": name } }).to_string()
-    }
-
-    fn fvar_key(module: &str, id: &str) -> String {
-        serde_json::json!({ "f": { "m": module, "i": id } }).to_string()
-    }
-
     /// The hits of `kind` that `module`'s index recorded.
     fn hit(index: &ReferenceIndex, module: &str, kind: RefKind) -> Vec<(u32, u32, u32, u32)> {
         index
@@ -912,8 +807,7 @@ mod tests {
 
     #[test]
     fn ignores_fvar_keys_and_mismatched_consts() {
-        // demo_b.ilean carries an fvar key whose id is "Demo.A.foo" and a const
-        // usage of "Init.Nat" — neither must surface for the queried name.
+        // The local id in Demo.B also spells "Demo.A.foo".
         let project = stage(&[("Demo.B", "demo_b.ilean")]);
         let index = references_to(&roots(&project), "Demo.A.foo");
 
@@ -935,7 +829,7 @@ mod tests {
     #[test]
     fn unknown_version_is_rejected_with_typed_error() {
         let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/ilean/bad_version.ilean");
-        match load_references(&path, &KeyMatcher::new("Demo.A.foo")) {
+        match load_references(&path, "Demo.A.foo") {
             Err(IleanError::UnsupportedVersion { found, .. }) => assert_eq!(found, 99),
             Err(other) => panic!("expected UnsupportedVersion, got error {other:?}"),
             Ok(_) => panic!("expected UnsupportedVersion, got a successful load"),
@@ -947,7 +841,7 @@ mod tests {
         // the reader surfaces a typed Json error directly...
         let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/ilean/malformed.ilean");
         assert!(matches!(
-            load_references(&path, &KeyMatcher::new("Demo.A.foo")),
+            load_references(&path, "Demo.A.foo"),
             Err(IleanError::Json { .. })
         ));
 
@@ -1111,10 +1005,9 @@ mod tests {
     /// check back into a cheap prefix probe.
     #[test]
     fn version_may_be_the_last_field() {
-        let body = format!(
-            r#"{{"decls":{{"Demo.V.foo":[3,4,3,7,3,4,3,7]}},"directImports":[],"module":"Demo.V","references":{{{key}:{{"definition":[3,4,3,7],"usages":[]}}}},"version":5}}"#,
-            key = serde_json::to_string(&const_key("Demo.V", "Demo.V.foo")).unwrap(),
-        );
+        let body = r#"{"decls":{"Demo.V.foo":[3,4,3,7,3,4,3,7]},"directImports":[],"module":"Demo.V",
+            "references":[[0,"Demo.V","Demo.V.foo"],{"definition":[3,4,3,7],"usages":[]}],"version":6}"#
+            .to_owned();
         let project = stage_bodies(&[("Demo.V", body)]);
 
         let index = references_to(&roots(&project), "Demo.V.foo");
@@ -1139,7 +1032,7 @@ mod tests {
         )]);
         let path = project.path().join(IMPORT_DIR).join("Demo/F.ilean");
 
-        match load_references(&path, &KeyMatcher::new("Demo.F.foo")) {
+        match load_references(&path, "Demo.F.foo") {
             Err(IleanError::UnsupportedVersion { found, .. }) => assert_eq!(found, 99),
             Err(other) => panic!("expected UnsupportedVersion, got error {other:?}"),
             Ok(_) => panic!("expected UnsupportedVersion, got a successful load"),
@@ -1148,10 +1041,10 @@ mod tests {
 
     #[test]
     fn missing_version_is_a_json_error() {
-        let project = stage_bodies(&[("Demo.N", r#"{"decls":{},"module":"Demo.N","references":{}}"#.to_owned())]);
+        let project = stage_bodies(&[("Demo.N", r#"{"decls":{},"module":"Demo.N","references":[]}"#.to_owned())]);
         let path = project.path().join(IMPORT_DIR).join("Demo/N.ilean");
 
-        match load_references(&path, &KeyMatcher::new("Demo.N.foo")) {
+        match load_references(&path, "Demo.N.foo") {
             Err(IleanError::Json { source, .. }) => {
                 assert!(
                     source.to_string().contains("version"),
@@ -1163,56 +1056,39 @@ mod tests {
         }
     }
 
-    /// The substring pre-gate is a *necessary* condition only, so every case
-    /// where it passes but the key does not match must still be rejected by the
-    /// exact parse — and every case where the gate must be disabled has to
-    /// reach that parse at all.
     #[test]
-    fn key_matcher_table() {
-        let cases: &[(&str, String, bool)] = &[
-            // Exact const hit.
-            ("Demo.A.foo", const_key("Demo.A", "Demo.A.foo"), true),
-            // The name appears as the *module* component, not the name: the
-            // pre-gate passes on the raw key text and the parse must reject.
-            ("Demo.A.foo", const_key("Demo.A.foo", "Demo.A.foo.aux"), false),
-            // Strict substring of a longer name.
-            ("Demo.A.foo", const_key("Demo.A", "Demo.A.foobar"), false),
-            // An fvar whose id happens to equal the queried name.
-            ("Demo.A.foo", fvar_key("Demo.B", "Demo.A.foo"), false),
-            // Guillemet module names, as Lake emits for hyphenated packages.
-            (
-                "«kan-lint-style».run",
-                const_key("«kan-lint-style»", "«kan-lint-style».run"),
-                true,
-            ),
-            // Private-name mangling.
-            (
-                "_private.Demo.A.0.Demo.A.helper",
-                const_key("Demo.A", "_private.Demo.A.0.Demo.A.helper"),
-                true,
-            ),
-            // A name JSON must escape: the pre-gate is unsound here (the name is
-            // not a substring of its encoded form) and so must be disabled,
-            // leaving the exact parse — over an owned, unescaped `Cow` — to
-            // decide both the hit and the miss.
-            ("Demo.\"odd\"", const_key("Demo", "Demo.\"odd\""), true),
-            ("Demo.\"odd\"", const_key("Demo", "Demo.other"), false),
-        ];
-
-        for (name, key, expected) in cases {
-            let matcher = KeyMatcher::new(name);
-            assert_eq!(
-                matcher.matches(key),
-                *expected,
-                "KeyMatcher::new({name:?}).matches({key:?})"
-            );
+    fn only_exact_constant_names_match() {
+        for name in [
+            "Demo.A.foo",
+            "«kan-lint-style».run",
+            "_private.Demo.A.0.Demo.A.helper",
+            r#"Demo."odd""#,
+        ] {
+            let info = serde_json::json!({"definition":[3,4,3,7],"usages":[]});
+            let body = serde_json::json!({
+                "version": 6, "module":"Demo",
+                "references":[[0,name,"other"],info,[0,"Demo",format!("{name}bar")],info,
+                              [1,"Demo",name],info,[0,"Demo",name],info]
+            });
+            let doc = parse_references(&serde_json::to_vec(&body).unwrap(), name).unwrap();
+            assert_eq!(doc.hits.len(), 1, "{name}");
         }
+    }
 
-        assert!(KeyMatcher::new("Demo.A.foo").gate.is_some());
-        assert!(
-            KeyMatcher::new("Demo.\"odd\"").gate.is_none(),
-            "a name JSON must escape cannot be pre-gated by substring"
-        );
+    #[test]
+    fn malformed_reference_pairs_are_rejected() {
+        for refs in [
+            r#"[[0,"A","hit"]]"#,
+            r#"[[0,"A","miss"]]"#,
+            r#"[[2,"A","hit"],{}]"#,
+            r#"[[0,"A"],{}]"#,
+            r#"[[0,"A","hit",0],{}]"#,
+            r#"[[0,1,"hit"],{}]"#,
+            r#"[[0,"A","hit"],{"definition":null,"usages":[]},[1,"A","local"]]"#,
+        ] {
+            let body = format!(r#"{{"module":"A","references":{refs},"version":6}}"#);
+            assert!(parse_references(body.as_bytes(), "hit").is_err(), "{refs}");
+        }
     }
 
     /// The two entry points read disjoint halves of the document — `references`
@@ -1221,18 +1097,16 @@ mod tests {
     /// whole file.
     #[test]
     fn projections_are_independent() {
-        let good_references = format!(
-            r#"{key}:{{"definition":[3,4,3,7],"usages":[]}}"#,
-            key = serde_json::to_string(&const_key("Demo.A", "Demo.A.foo")).unwrap(),
-        );
         let project = stage_bodies(&[
             (
                 "Demo.A",
-                format!(r#"{{"decls":42,"module":"Demo.A","references":{{{good_references}}},"version":5}}"#),
+                r#"{"decls":42,"module":"Demo.A","references":[[0,"Demo.A","Demo.A.foo"],
+                    {"definition":[3,4,3,7],"usages":[]}],"version":6}"#
+                    .to_owned(),
             ),
             (
                 "Demo.B",
-                r#"{"decls":{"Demo.B.bar":[9,0,9,3,9,0,9,3]},"module":"Demo.B","references":42,"version":5}"#
+                r#"{"decls":{"Demo.B.bar":[9,0,9,3,9,0,9,3]},"module":"Demo.B","references":42,"version":6}"#
                     .to_owned(),
             ),
         ]);

@@ -223,7 +223,7 @@ mod tests {
             );
         }
         let generation = std::path::PathBuf::from(std::env::var_os("R2_GENERATION").context("missing generation")?);
-        let id = crate::toolchain::ToolchainId::parse("v4.36.0")?;
+        let id = crate::toolchain::ToolchainId::parse("v4.37.0")?;
         let runtime = crate::toolchain::WorkerSidecar::load(&generation)
             .map(crate::toolchain::WorkerSidecar::into_deployment)
             .context("missing installed runtime")?;
@@ -236,7 +236,7 @@ mod tests {
     fn rejected_probe_retires_its_generation() -> Result<()> {
         let generation =
             std::path::PathBuf::from(std::env::var_os("R2_GENERATION").context("missing disposable generation")?);
-        let id = crate::toolchain::ToolchainId::parse("v4.36.0")?;
+        let id = crate::toolchain::ToolchainId::parse("v4.37.0")?;
         let sysroot = id.elan_dir()?.canonicalize()?;
         let runtime = crate::toolchain::WorkerSidecar::load(&generation)
             .map(crate::toolchain::WorkerSidecar::into_deployment)
@@ -264,7 +264,7 @@ mod tests {
                 .context("missing candidate input")
         };
         let slot = env_path("R2_CANDIDATE")?;
-        let id = crate::toolchain::ToolchainId::parse("v4.36.0")?;
+        let id = crate::toolchain::ToolchainId::parse("v4.37.0")?;
         let prepare = || {
             super::super::install_worker::prepare_generation(&slot, &id, &id.elan_dir()?.canonicalize()?, |dir| {
                 fs::copy(env_path("R2_WORKER")?, dir.join(crate::toolchain::WORKER_FILE_NAME))?;

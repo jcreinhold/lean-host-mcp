@@ -71,8 +71,8 @@ use crate::toolchain::{
               --auto/--list UX"
 )]
 pub struct InstallWorkerArgs {
-    /// Operate on a single toolchain (e.g. `v4.30.0` or
-    /// `leanprover/lean4:v4.30.0`): build+install it, or, with `--clean`,
+    /// Operate on a single toolchain (e.g. `v4.37.0` or
+    /// `leanprover/lean4:v4.37.0`): build+install it, or, with `--clean`,
     /// remove just it. Omit it to act on every discovered/installed toolchain.
     #[arg(long, value_name = "ID")]
     pub toolchain: Option<String>,
@@ -943,7 +943,7 @@ mod tests {
     #[test]
     fn failed_upgrade_preserves_installed_worker_and_sidecar() -> anyhow::Result<()> {
         let root = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR"))?;
-        let id = ToolchainId::parse("v4.36.0")?;
+        let id = ToolchainId::parse("v4.37.0")?;
         let installed = fake_worker(root.path(), id.as_str(), "old");
         let slot = root.path().join(id.as_str());
         let sidecar = std::fs::read(installed.join("worker.json"))?;
@@ -991,7 +991,7 @@ mod tests {
 
     #[test]
     fn candidate_worker_replaced_after_probe_is_not_published() -> anyhow::Result<()> {
-        let id = ToolchainId::parse("v4.36.0")?;
+        let id = ToolchainId::parse("v4.37.0")?;
         let deployment = WorkerSidecar::test_deployment("before", std::path::Path::new("/lean"));
         let mut record = WorkerSidecar::new(&id, "header".into(), deployment);
         let error = record
@@ -1006,7 +1006,7 @@ mod tests {
     fn generation_selection_keeps_paths_stable_and_refuses_bad_current() -> anyhow::Result<()> {
         let temp = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR"))?;
         let root = temp.path().canonicalize()?;
-        let id = ToolchainId::parse("v4.36.0")?;
+        let id = ToolchainId::parse("v4.37.0")?;
         fake_worker(&root, id.as_str(), "old");
         let slot = root.join(id.as_str());
         let resolve = || crate::toolchain::WorkerBinary::resolve_in(&id, &root);
@@ -1066,14 +1066,14 @@ mod tests {
     fn worker_cargo_sets_selected_prefix_and_toolchain() {
         use std::{ffi::OsStr, path::Path};
 
-        let id = ToolchainId::parse("v4.36.0").expect("toolchain");
+        let id = ToolchainId::parse("v4.37.0").expect("toolchain");
         let prefix = Path::new("/private/selected-lean");
         let cargo = super::worker_cargo(&id, prefix);
         let env: std::collections::HashMap<_, _> = cargo.get_envs().collect();
         assert_eq!(env.get(OsStr::new("LEAN_SYSROOT")), Some(&Some(prefix.as_os_str())));
         assert_eq!(
             env.get(OsStr::new("LEAN_HOST_MCP_TARGET_TOOLCHAIN")),
-            Some(&Some(OsStr::new("v4.36.0")))
+            Some(&Some(OsStr::new("v4.37.0")))
         );
         assert_eq!(
             env.get(OsStr::new("ELAN_HOME"))

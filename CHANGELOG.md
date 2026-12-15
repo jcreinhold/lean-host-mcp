@@ -11,6 +11,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Breaking
 
+- The server and worker now require Lean 4.37.0 and build against lean-rs 0.16.0 and lean-semantic-search 0.13.0.
+  Worker protocol 15 is unchanged. Run `install` again to build the worker, host shims and proof-search runtime for
+  the new toolchain. Projects on Lean 4.36.0 should stay on 0.21.0. See
+  [upgrading to 0.22](https://github.com/jcreinhold/lean-host-mcp/blob/main/docs/operations.md#upgrading-to-022).
 - Rust callers constructing `RequestSettings` by literal must supply `check_wait`. Set it to `None` for the old
   behavior. The default configuration and the MCP request format stay the same.
 
@@ -19,6 +23,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `[requests] check_wait_secs` gives named checks a separate limit for waiting behind builds. When the check gets its
   read turn, its row records the start and the new execution deadline together. The request keeps its place and runs
   once. Builds and unnamed checks keep their existing deadlines.
+
+### Changed
+
+- Read the version 6 `.ilean` indexes Lean 4.37.0 writes for project references and declaration ranges.
+- Update the locked `serde_json` dependency to 1.0.157 to address the advisories reported by `cargo deny`.
 
 ## [0.21.0] - 2026-11-29
 

@@ -296,7 +296,7 @@ mod tests {
         let base = tmp.path().canonicalize()?;
         let root = base.join("project");
         fs::create_dir(&root)?;
-        fs::write(root.join("lean-toolchain"), "leanprover/lean4:v4.36.0\n")?;
+        fs::write(root.join("lean-toolchain"), "leanprover/lean4:v4.37.0\n")?;
         fs::write(root.join("lean-host-mcp.toml"), "[broker]\nmax_workers = 2\n")?;
         let exe = base.join("built-lean-host-mcp");
         fs::write(&exe, b"server")?;
@@ -346,7 +346,7 @@ mod tests {
         let (_, builds) = run_install(&args(&fixture, None), &fixture.exe)?;
 
         let local = config_file::local_dir(root);
-        assert_eq!(builds, [(local.join("workers"), "v4.36.0".to_owned())]);
+        assert_eq!(builds, [(local.join("workers"), "v4.37.0".to_owned())]);
         let text = fs::read_to_string(config_file::local_file(root))?;
         assert!(text.starts_with(LOCAL_FILE_HEADER), "{text}");
         let config = ConfigFile::load(Some(root)).map_err(anyhow::Error::msg)?;
@@ -438,7 +438,7 @@ mod tests {
     #[test]
     fn install_refuses_a_pin_outside_the_window_before_changing_the_root() -> anyhow::Result<()> {
         let fixture = fixture()?;
-        fs::write(fixture.root.join("lean-toolchain"), "leanprover/lean4:v4.23.0\n")?;
+        fs::write(fixture.root.join("lean-toolchain"), "leanprover/lean4:v4.36.0\n")?;
         let args = args(&fixture, None);
         let plan = Plan::resolve(&args, &config_file::process_env, toolchain::elan_home())?;
         fs::create_dir_all(&plan.bin)?;
@@ -448,7 +448,7 @@ mod tests {
 
         assert!(
             refusal.starts_with(&format!(
-                "{} pins leanprover/lean4:v4.23.0, outside this release's supported window",
+                "{} pins leanprover/lean4:v4.36.0, outside this release's supported window",
                 plan.root.display()
             )),
             "{refusal}"

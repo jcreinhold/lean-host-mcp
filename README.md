@@ -59,17 +59,17 @@ it starts. The [tool catalog](docs/tool-catalog.md) gives every tool and reply.
 | Component | Version |
 | --- | --- |
 | `lean-host-mcp` and `lean-host-mcp-worker` | 0.22.0 |
-| `lean-rs` and `lean-toolchain` | 0.15.0 |
-| `lean-semantic-search` | 0.12.0 |
+| `lean-rs` and `lean-toolchain` | 0.16.0 |
+| `lean-semantic-search` | 0.13.0 |
 | Worker protocol | 15 |
-| Lean | 4.36.0 |
+| Lean | 4.37.0 |
 
-Upgrade the server and its workers together: the server refuses a worker whose protocol differs from its own, and
-`install` replaces a worker that another release built ([upgrading](docs/operations.md#upgrading-to-021)). The supported
-Lean releases are `lean_toolchain::SUPPORTED_TOOLCHAINS`, from
-[`lean-rs-abi`](https://github.com/jcreinhold/lean-rs/blob/main/crates/lean-rs-abi/src/supported.rs); the server,
-`install` and `install-worker` refuse a numbered pin outside it and name the nearest supported release. A project that
-pins Lean 4.30.0 through 4.35.0 stays on 0.20.0. Wider support starts in lean-rs.
+[Upgrade the server and its workers together](docs/operations.md#upgrading-to-022). For Lean 4.36.0, keep both at
+0.21.0. For Lean 4.30.0 through 4.35.0, keep both at 0.20.0.
+
+The server, `install` and `install-worker` take their supported Lean versions from `lean_toolchain::SUPPORTED_TOOLCHAINS`
+in [`lean-rs-abi`](https://github.com/jcreinhold/lean-rs/blob/main/crates/lean-rs-abi/src/supported.rs). They refuse a
+numbered pin outside that window and name the nearest supported release.
 
 ## Documentation
 
