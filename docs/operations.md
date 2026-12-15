@@ -96,7 +96,7 @@ An environment variable that is empty or holds only spaces counts as unset.
 | Key | Type | Default | Override | Description |
 | --- | --- | --- | --- | --- |
 | `runtime.lean_max_memory_kib` | integer (KiB) | unset | `LEAN_HOST_MCP_LEAN_MAX_MEMORY_KIB` | Lean heap ceiling per worker child. Allocator exhaustion can abort the child when a C++ exception reaches the Rust FFI boundary. Unset derives the residue budget plus max(residue budget, 8 GiB), converted to KiB, leaving headroom above clean import recycling. Startup warns when an explicit ceiling is at or below the residue budget. |
-| `runtime.request_timeout_millis` | integer (ms) | `120000` | `LEAN_HOST_MCP_REQUEST_TIMEOUT_MILLIS` | One shared budget for worker-capacity admission, mailbox admission and queued waiting for each worker operation. After dispatch, worker execution has a separate timeout of the same length; execution expiry recycles the worker. Admission expiry does not dispatch that queued operation. This is not a whole-tool deadline: preparation and multiple operations can take longer. Default 120 s. |
+| `runtime.request_timeout_millis` | integer (ms) | `120000` | `LEAN_HOST_MCP_REQUEST_TIMEOUT_MILLIS` | Runtime limit for checks, including worker admission and mailbox waits. The project read-turn wait counts too unless a named check has requests.check_wait_secs. A queued operation that expires never runs. Worker execution also has its own timeout of this length. Default 120 s. |
 | `runtime.project_mailbox_capacity` | integer | `16` | `LEAN_HOST_MCP_PROJECT_MAILBOX_CAPACITY` | Maximum queued calls in each worker actor's mailbox. Further callers wait in FIFO order for mailbox space within the same original request_timeout_millis admission deadline. Cancellation removes only that caller. |
 | `runtime.worker_restart_limit` | integer | `3` | `LEAN_HOST_MCP_WORKER_RESTART_LIMIT` | How many abnormal worker restarts (a timeout, a cancellation, a lost child) the supervisor makes within the restart window. It refuses the next one: the worker stays down, and calls fail with retry_after_millis, until the oldest restart leaves the window. Planned cycles do not count. |
 | `runtime.worker_restart_window_secs` | integer (s) | `60` | `LEAN_HOST_MCP_WORKER_RESTART_WINDOW_SECS` | Rolling window, in seconds, over which worker_restart_limit is counted. |
@@ -121,6 +121,7 @@ An environment variable that is empty or holds only spaces counts as unset.
 | `requests.retention_hours` | integer (h) | `168` | none | Hours an ended request keeps its row, its stored result and its build log. The server prunes at start and every hour; it never prunes a request that has not ended. Default 7 days. |
 | `requests.max_rows` | integer | `10000` | none | Most rows the request table keeps. Past this, pruning deletes the ended rows that finished first. Default 10000. |
 | `requests.wait_max_secs` | integer (s) | `300` | none | Longest wait_seconds one lean_get may ask for. Default 300 s. |
+| `requests.check_wait_secs` | integer (s) | unset | none | How long a named check may wait for the project read turn, from 1 to 86400 s. Once admitted it gets runtime.request_timeout_millis. Unset counts the wait against that same runtime limit. |
 | `build.guard` | array of Lake targets | `[]` | none | Targets that must already be built. A guard step runs lake build --no-build on them, which fails without building anything when one is out of date. It runs before a build of targets; a recipe's guard key places it. A project on Mathlib can use ["@mathlib/+Mathlib:olean"]. Empty runs no guard. |
 | `build.timeout_secs` | integer (s) | `14400` | none | Deadline for one build, counted from its request: the wait for the project's write turn and every step count. It also limits install's build of the semantic search runtime and a server's open of it: each waits at most this long for the cache's lock, and then for Lake. Default 4 hours. |
 | `build.log_limit_mib` | integer (MiB) | `16` | none | Cap on one build's log, which lives in the store's logs directory. Output past the cap is dropped, and the reply says so. Default 16 MiB. |
@@ -352,10 +353,13 @@ A runtime or controller failure a client can act on returns `data: null` and an 
 | Heap-ceiling overrun | Can abort the child and enter worker-death recovery, with no Lean diagnostic |
 | I/O and config errors, broken invariants, an unusable Lake project | MCP error |
 
-An admission timeout, `project_admission_timeout`, `mailbox_admission_timeout` or `queue_wait_timeout`, means the call
-never ran: retry it, or raise `runtime.request_timeout_millis` or `broker.max_lean_runs` when calls often wait. A fresh
-retry that completes returns usable data with a warning about the failed first attempt; a failed or uncertain retry
-returns none.
+When builds routinely take longer than a check's runtime, set `[requests] check_wait_secs` to cover the expected queue.
+Use a request ID or `lean_run` and follow the same ID with `lean_get`. The change takes effect at server start. The read
+turn still excludes builds, and neither the worker count nor the time allowed to run a check increases.
+
+An expired named check with `project_admission_timeout` and no `started_at` never got its turn. A new ID can request
+that check again. A mailbox or worker queue timeout can occur after earlier steps ran. Inspect the original row and
+result before deciding what remains. A lost connection alone is never a reason to resubmit with a new ID.
 
 A reason that starts with `restart_limit_exceeded` means `runtime.worker_restart_limit` abnormal restarts fell within
 `runtime.worker_restart_window_secs`, so the worker stays down. Wait `details.retry_after_millis`, then retry; the

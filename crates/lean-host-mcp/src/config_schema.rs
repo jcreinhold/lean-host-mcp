@@ -57,7 +57,7 @@ const SCHEMA_FIELDS: &[FieldDoc] = &[
         value: "120000",
         commented: false,
         overrides: "LEAN_HOST_MCP_REQUEST_TIMEOUT_MILLIS",
-        description: "One shared budget for worker-capacity admission, mailbox admission and queued waiting for each worker operation. After dispatch, worker execution has a separate timeout of the same length; execution expiry recycles the worker. Admission expiry does not dispatch that queued operation. This is not a whole-tool deadline: preparation and multiple operations can take longer. Default 120 s.",
+        description: "Runtime limit for checks, including worker admission and mailbox waits. The project read-turn wait counts too unless a named check has requests.check_wait_secs. A queued operation that expires never runs. Worker execution also has its own timeout of this length. Default 120 s.",
     },
     FieldDoc {
         key: "runtime.project_mailbox_capacity",
@@ -256,6 +256,14 @@ const SCHEMA_FIELDS: &[FieldDoc] = &[
         commented: false,
         overrides: "",
         description: "Longest wait_seconds one lean_get may ask for. Default 300 s.",
+    },
+    FieldDoc {
+        key: "requests.check_wait_secs",
+        ty: "integer (s)",
+        value: "3600",
+        commented: true,
+        overrides: "",
+        description: "How long a named check may wait for the project read turn, from 1 to 86400 s. Once admitted it gets runtime.request_timeout_millis. Unset counts the wait against that same runtime limit.",
     },
     // ---- [build] — lean_build -------------------------------------------
     FieldDoc {

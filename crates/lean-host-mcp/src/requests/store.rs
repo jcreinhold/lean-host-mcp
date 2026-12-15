@@ -5,7 +5,7 @@
 //! of two parallel calls with one id runs, and a committed row survives a
 //! crash of the server or the machine.
 //!
-//! A row fixes the request's intent, project root, kind and deadline, then
+//! A row fixes the request's intent, project root, kind and initial deadline, then
 //! moves from `queued` through `running` to one of the final states `done`,
 //! `timed_out` and `interrupted`. A trigger refuses any change to a final row,
 //! so a stored result never changes.
@@ -182,7 +182,7 @@ pub struct NewRow {
     pub kind: Kind,
     /// When the server recorded the request.
     pub created_at: i64,
-    /// When the request must end.
+    /// Submission deadline. With a separate wait limit, the latest time to acquire the turn.
     pub deadline_at: i64,
     /// The build log, for a build.
     pub log_path: Option<String>,
@@ -231,7 +231,7 @@ pub struct Row {
     pub state: State,
     /// When the server recorded the request.
     pub created_at: i64,
-    /// When the request must end.
+    /// Current deadline. A check with a separate wait limit replaces it when it starts.
     pub deadline_at: i64,
     /// When the row became `running`.
     pub started_at: Option<i64>,
@@ -350,7 +350,12 @@ impl Store {
     ///
     /// Fails when SQLite fails.
     pub async fn mark_running(&self, id: String, at: i64) -> Result<bool, StoreError> {
-        self.run(move |conn| mark_running(conn, &id, at)).await
+        self.start(id, at, None).await
+    }
+
+    /// Publish the start and any new execution deadline together, only for the winning caller.
+    pub(super) async fn start(&self, id: String, at: i64, deadline: Option<i64>) -> Result<bool, StoreError> {
+        self.run(move |conn| mark_running(conn, &id, at, deadline)).await
     }
 
     /// [`Self::mark_running`] for a caller on a blocking thread.
@@ -359,7 +364,7 @@ impl Store {
     ///
     /// Fails when SQLite fails.
     pub fn mark_running_blocking(&self, id: &str, at: i64) -> Result<bool, StoreError> {
-        mark_running(&self.conn.lock(), id, at)
+        mark_running(&self.conn.lock(), id, at, None)
     }
 
     /// End a `queued` or `running` row. Returns whether the row had not ended.
@@ -521,10 +526,11 @@ fn insert_or_get(conn: &mut Connection, new: NewRow) -> Result<Insert, StoreErro
     Ok(found)
 }
 
-fn mark_running(conn: &Connection, id: &str, at: i64) -> Result<bool, StoreError> {
+fn mark_running(conn: &Connection, id: &str, at: i64, deadline: Option<i64>) -> Result<bool, StoreError> {
     let changed = conn.execute(
-        "UPDATE requests SET state='running', started_at=?2 WHERE id=?1 AND state='queued'",
-        params![id, at],
+        "UPDATE requests SET state='running', started_at=?2, deadline_at=COALESCE(?3,deadline_at)
+         WHERE id=?1 AND state='queued'",
+        params![id, at, deadline],
     )?;
     Ok(changed == 1)
 }

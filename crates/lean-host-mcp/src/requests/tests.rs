@@ -179,6 +179,7 @@ fn settings_keep_defaults_and_refuse_zero() {
             retention_hours,
             max_rows,
             wait_max_secs,
+            check_wait_secs: None,
         })
     };
     assert!(set(Some(0), None, None).is_err());
@@ -186,4 +187,130 @@ fn settings_keep_defaults_and_refuse_zero() {
     assert!(set(None, None, Some(0)).is_err());
     let custom = set(Some(1), Some(5), Some(7));
     assert_eq!(custom.map(|settings| settings.max_rows), Ok(5));
+    for secs in [0, 86_401] {
+        let file = RequestsFileConfig {
+            check_wait_secs: Some(secs),
+            ..RequestsFileConfig::default()
+        };
+        assert_eq!(
+            RequestSettings::from_file(&file),
+            Err("[requests] check_wait_secs must be from 1 to 86400".to_owned())
+        );
+    }
+}
+
+fn check_runner(
+    settings: RequestSettings,
+) -> anyhow::Result<(tempfile::TempDir, std::sync::Arc<super::RequestRunner>)> {
+    use crate::broker::{BrokerConfig, ProjectBroker};
+    use crate::tools::{ToolConfig, ToolContext};
+
+    let dir = tempfile::tempdir()?;
+    let root = dir.path().canonicalize()?;
+    std::fs::write(root.join("lakefile.lean"), "package status\n")?;
+    std::fs::write(root.join("lean-toolchain"), "leanprover/lean4:v4.36.0\n")?;
+    std::fs::write(root.join("lake-manifest.json"), "{}\n")?;
+    let ctx = ToolContext {
+        broker: ProjectBroker::new(BrokerConfig::serving(root.clone())),
+        config: ToolConfig::default(),
+    };
+    Ok((dir, super::RequestRunner::open(ctx, &root, settings)?))
+}
+
+async fn hold_build(runner: &super::RequestRunner) -> anyhow::Result<crate::project_lock::WriteTurn> {
+    crate::project_lock::ensure_write(
+        &runner.ctx.broker.project_lock(&runner.store_dir),
+        "build-0001",
+        tokio::time::Instant::now()
+            .checked_add(std::time::Duration::from_secs(5))
+            .ok_or_else(|| anyhow::anyhow!("build deadline out of range"))?,
+        &crate::cancellation::CallCancellation::current(),
+    )
+    .await
+    .map_err(|e| anyhow::anyhow!("{e:?}"))
+}
+
+#[tokio::test]
+async fn named_check_keeps_its_turn_and_gets_its_full_runtime_after_a_build() -> anyhow::Result<()> {
+    use std::time::Duration;
+
+    let file = toml::from_str::<RequestsFileConfig>("check_wait_secs = 3600")?;
+    let settings = RequestSettings::from_file(&file).map_err(anyhow::Error::msg)?;
+    let (_dir, runner) = check_runner(settings)?;
+    let runtime = runner.ctx.broker.request_timeout_millis();
+    let write = hold_build(&runner).await?;
+    let args = object(json!({"kind":"project", "include": ["toolchain"]}))?;
+    let row = runner
+        .run(ID, "lean_status", args.clone(), None)
+        .await
+        .map_err(|e| anyhow::anyhow!(e.message))?;
+    assert_eq!(row.deadline_at - row.created_at, 3_600_000);
+    // Move Tokio's timer past the usual admission deadline without a slow build.
+    tokio::time::pause();
+    tokio::task::yield_now().await;
+    tokio::time::advance(Duration::from_millis(runtime + 1)).await;
+    tokio::time::resume();
+    let queued = runner
+        .run(ID, "lean_status", args, None)
+        .await
+        .map_err(|e| anyhow::anyhow!(e.message))?;
+    assert_eq!((queued.state, queued.started_at), (super::State::Queued, None));
+    drop(write);
+    let done = runner
+        .wait(ID, Some(Duration::from_secs(5)))
+        .await
+        .map_err(|e| anyhow::anyhow!(e.message))?;
+    assert_eq!(done.state, super::State::Done);
+    let reply = runner.stored_reply(&done);
+    assert_ne!(reply.is_error, Some(true), "{:?}", first_text(&reply)?);
+    assert_eq!(done.started_at, Some(done.deadline_at - i64::try_from(runtime)?));
+    Ok(())
+}
+
+#[tokio::test]
+async fn expired_check_wait_never_starts_even_after_the_build_ends() -> anyhow::Result<()> {
+    use std::time::Duration;
+
+    let (_dir, runner) = check_runner(RequestSettings {
+        check_wait: Some(Duration::from_millis(50)),
+        ..RequestSettings::default()
+    })?;
+    let write = hold_build(&runner).await?;
+    let args = object(json!({"files": ["Probe.lean"]}))?;
+    let run = || runner.run(ID, "lean_imports", args.clone(), None);
+    let queued = run().await.map_err(|e| anyhow::anyhow!(e.message))?;
+    let end = runner
+        .wait(ID, Some(Duration::from_secs(5)))
+        .await
+        .map_err(|e| anyhow::anyhow!(e.message))?;
+    drop(write);
+    let again = run().await.map_err(|e| anyhow::anyhow!(e.message))?;
+    assert_eq!((end.state, end.started_at), (super::State::TimedOut, None));
+    assert_eq!(again.deadline_at, queued.deadline_at);
+    assert_eq!(again.state, end.state);
+    assert_eq!(
+        first_text(&runner.stored_reply(&again))?
+            .pointer("/error/reason")
+            .and_then(Value::as_str),
+        Some("project_admission_timeout")
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn default_check_keeps_its_submission_deadline() -> anyhow::Result<()> {
+    let (_dir, runner) = check_runner(RequestSettings::default())?;
+    let runtime = i64::try_from(runner.ctx.broker.request_timeout_millis())?;
+    let queued = runner
+        .run(ID, "lean_status", object(json!({"kind":"project"}))?, None)
+        .await
+        .map_err(|e| anyhow::anyhow!(e.message))?;
+    let done = runner
+        .wait(ID, Some(std::time::Duration::from_secs(5)))
+        .await
+        .map_err(|e| anyhow::anyhow!(e.message))?;
+    assert_eq!(done.state, super::State::Done);
+    assert_eq!(queued.deadline_at, queued.created_at + runtime);
+    assert_eq!(done.deadline_at, queued.deadline_at);
+    Ok(())
 }

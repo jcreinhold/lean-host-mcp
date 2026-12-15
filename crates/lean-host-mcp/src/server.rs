@@ -593,7 +593,7 @@ impl ToolCall {
         self.check()
             .map_err(|message| McpError::invalid_params(message, None))?;
         let carrier = ctx.config.carrier;
-        // One deadline covers the wait for a project turn and the work after it.
+        // Named checks already hold the project turn. An unnamed call takes it within this deadline.
         let timeout = Duration::from_millis(ctx.broker.request_timeout_millis());
         match self {
             Self::Semantic(call) => {

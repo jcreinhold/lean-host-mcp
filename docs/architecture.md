@@ -437,18 +437,21 @@ the rows an earlier server left, once the server holds the store.
 
 ## Deadlines and cancellation
 
-`runtime.request_timeout_millis` sets one absolute deadline per request, from the option lookup and project admission
-through opening, mailbox admission and the wait behind earlier jobs. Worker operation timeouts are separate. An expired
-queued job returns `queue_wait_timeout` and never runs: the actor and the caller share one start-or-expire decision.
-Once a job starts, the worker's limits apply. Cancelling a running job waits for the worker's cleanup reply. Dropping
-the caller's future also cancels, and the actor keeps the slot until cleanup ends. Neither counts as a passing check.
-`project_admission_timeout` or `request_cancelled` from admission means the actor operation never started, though the
-option lookup may have run.
+`runtime.request_timeout_millis` normally covers project admission, option lookup, opening, mailbox admission and the
+wait behind earlier jobs. If `requests.check_wait_secs` is set, a named check waits for its project read turn under that
+separate deadline. Within the same cancellation scope the runner commits the start and fresh runtime deadline in one
+SQLite update. It holds the read turn continuously through the tool call. Recovery leaves queued deadlines intact.
+Worker operation timeouts are separate. An expired queued job returns `queue_wait_timeout` and never runs: the actor and
+the caller share one start-or-expire decision. Once a job starts, the worker's limits apply. Cancelling a running job
+waits for the worker's cleanup reply. Dropping the caller's future also cancels, and the actor keeps the slot until
+cleanup ends. Neither counts as a passing check. `project_admission_timeout` or `request_cancelled` from admission means
+the actor operation never started, though the option lookup may have run.
 
 | Invariant | Test |
 | --- | --- |
 | An expired queued job never starts, only one of expiry and start wins, and a started job does not expire in the queue. | `project/tests.rs`: `expired_queue_entry_never_starts`, `queue_expiry_race_has_only_one_winner`, `started_job_is_not_expired_by_queue_deadline` |
 | The queue deadline covers both admission and the wait for the actor. | `project/tests.rs`: `queue_deadline_includes_both_admission_and_actor_wait` |
+| With a separate wait limit a named check stays queued through a long build and gets its full runtime on admission. | `requests/tests.rs`: `named_check_keeps_its_turn_and_gets_its_full_runtime_after_a_build` |
 | Mailbox admission goes in arrival order, and a cancelled waiter removes only itself. | `project/tests.rs`: `mailbox_admission_is_fifo_and_cancellation_removes_only_its_waiter` |
 | Cancelling a running job waits for the actor's cleanup, and a dropped HTTP call stops Lean. | `project/tests.rs`: `cancellation_of_running_message_waits_for_actor_cleanup`; `tests/http_transport.rs`: `streamable_http_dropped_running_call_stops_lean_and_drains` |
 

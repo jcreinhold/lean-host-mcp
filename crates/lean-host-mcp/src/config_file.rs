@@ -180,6 +180,8 @@ pub struct RequestsFileConfig {
     pub max_rows: Option<u64>,
     /// The longest `wait_seconds` a `lean_get` may ask for.
     pub wait_max_secs: Option<u64>,
+    /// Separate limit for a named check to acquire the project's read turn.
+    pub check_wait_secs: Option<u64>,
 }
 
 /// `[runtime]` — worker policy knobs (mirrors `ProjectRuntimeConfig`).

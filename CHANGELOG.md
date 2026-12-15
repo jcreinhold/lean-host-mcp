@@ -9,6 +9,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Breaking
+
+- Rust callers constructing `RequestSettings` by literal must supply `check_wait`. Set it to `None` for the old
+  behavior. The default configuration and the MCP request format stay the same.
+
+### Added
+
+- `[requests] check_wait_secs` gives named checks a separate limit for waiting behind builds. When the check gets its
+  read turn, its row records the start and the new execution deadline together. The request keeps its place and runs
+  once. Builds and unnamed checks keep their existing deadlines.
+
 ## [0.21.0] - 2026-11-29
 
 ### Breaking

@@ -76,6 +76,8 @@ pub struct RequestSettings {
     pub max_rows: u64,
     /// The longest wait one `lean_get` may ask for.
     pub wait_max: Duration,
+    /// When set, a named check gets a separate budget to wait for its read turn.
+    pub check_wait: Option<Duration>,
 }
 
 impl Default for RequestSettings {
@@ -84,6 +86,7 @@ impl Default for RequestSettings {
             retention: Duration::from_secs(DEFAULT_RETENTION_HOURS.saturating_mul(3600)),
             max_rows: DEFAULT_MAX_ROWS,
             wait_max: Duration::from_secs(DEFAULT_WAIT_MAX_SECS),
+            check_wait: None,
         }
     }
 }
@@ -106,10 +109,14 @@ impl RequestSettings {
         if wait_max_secs == 0 || wait_max_secs > 86_400 {
             return Err("[requests] wait_max_secs must be from 1 to 86400".to_owned());
         }
+        if file.check_wait_secs.is_some_and(|secs| !(1..=86_400).contains(&secs)) {
+            return Err("[requests] check_wait_secs must be from 1 to 86400".to_owned());
+        }
         Ok(Self {
             retention: Duration::from_secs(hours.saturating_mul(3600)),
             max_rows,
             wait_max: Duration::from_secs(wait_max_secs),
+            check_wait: file.check_wait_secs.map(Duration::from_secs),
         })
     }
 }
@@ -544,7 +551,10 @@ impl RequestRunner {
                 .broker
                 .resolve(&ProjectHint::from_request(call.project()))
                 .map_err(|error| invalid(error.to_string()))?;
-            let timeout = Duration::from_millis(self.ctx.broker.request_timeout_millis());
+            let timeout = self
+                .settings
+                .check_wait
+                .unwrap_or_else(|| Duration::from_millis(self.ctx.broker.request_timeout_millis()));
             (root, Kind::Check, timeout, None)
         };
         let text = |path: PathBuf| {
@@ -683,24 +693,34 @@ impl RequestRunner {
     async fn execute_check(&self, row: &Row, call: ToolCall, token: &CancellationToken, left: Duration) -> Option<End> {
         let semantic = call.is_semantic();
         let root = PathBuf::from(&row.root);
-        let (reached, mut evidence) = with_cancellation_evidence(
-            token,
-            with_deadline(left, async {
-                // The turn lasts until this scope ends; the tool reuses it.
-                if let Err(refused) = self.ctx.broker.ensure_read(&root).await {
-                    return Reached::Refused(refused);
-                }
-                match self.store.mark_running(row.id.clone(), now_millis()).await {
-                    Ok(true) => {}
-                    Ok(false) => return Reached::Lost,
-                    Err(error) => return Reached::Store(error),
-                }
-                Reached::Ran(Box::pin(call.execute(&self.ctx, &row.id)).await)
-            }),
-        )
+        let mut deadline_at = row.deadline_at;
+        // Keep the same turn and cancellation evidence across the two deadlines.
+        // Reacquiring here could put this reader behind a later writer.
+        let (reached, mut evidence) = with_cancellation_evidence(token, async {
+            if let Err(refused) = with_deadline(left, self.ctx.broker.ensure_read(&root)).await {
+                return Reached::Refused(refused);
+            }
+            let at = now_millis();
+            if at >= row.deadline_at {
+                return Reached::Refused(crate::broker::ProjectBroker::turn_refused(
+                    &root,
+                    crate::project_lock::TurnRefused::Expired { blocked_by: None },
+                ));
+            }
+            if self.settings.check_wait.is_some() {
+                let runtime = Duration::from_millis(self.ctx.broker.request_timeout_millis());
+                deadline_at = at.saturating_add(millis(runtime));
+            }
+            match self.store.start(row.id.clone(), at, Some(deadline_at)).await {
+                Ok(true) => {}
+                Ok(false) => return Reached::Lost,
+                Err(error) => return Reached::Store(error),
+            }
+            Reached::Ran(with_deadline(until(deadline_at), Box::pin(call.execute(&self.ctx, &row.id))).await)
+        })
         .await;
         let stopping = token.is_cancelled();
-        let late = now_millis() >= row.deadline_at;
+        let late = now_millis() >= deadline_at;
         let result = match reached {
             Reached::Refused(_) | Reached::Lost if stopping => return None,
             Reached::Lost => {

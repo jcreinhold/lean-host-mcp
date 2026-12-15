@@ -372,11 +372,13 @@ The intent of a request is the SHA-256 of the JSON of `{tool, arguments}` withou
 sorted at every level. The same id with the same intent returns the stored row, from any client and after a restart;
 another intent fails with `request_id_conflict`. Ids are global, so a reused id returns the old result.
 
-Nothing cancels a named request: it ends when its tool returns, at its deadline, or at the next server start. The row
-fixes the deadline when it is written: `runtime.request_timeout_millis` for a check, `[build] timeout_secs` or the
-recipe's `timeout_secs` for a build, with the wait for the turn counted. Deadlines use wall time, which counts a
-laptop's sleep. At start a server marks each `running` row an earlier server left `interrupted`, and starts each
-`queued` row in arrival order unless its deadline has passed or its project is gone.
+A named request ends when its tool returns, at its deadline, or at the next server start. By default the wait for a turn
+counts toward `runtime.request_timeout_millis` for a check and `[build] timeout_secs` or the recipe's `timeout_secs` for
+a build. With `[requests] check_wait_secs` set, a queued check's `deadline_at` limits only the wait for its read turn.
+On admission the same row gets `started_at` and a new `deadline_at` equal to `started_at` plus
+`runtime.request_timeout_millis`. Read the current row to see the deadline in force. Deadlines count wall time,
+including a laptop's sleep. At start a server marks each `running` row an earlier server left `interrupted`, and starts
+each `queued` row in arrival order unless its deadline has passed or its project is gone.
 
 A call without `request_id` gets an id `srv-<uuid>` and no row; the server cancels it when its connection drops or on
 MCP `notifications/cancelled`, and a crash loses it.
