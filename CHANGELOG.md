@@ -9,12 +9,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-15
+
 ### Breaking
 
 - The server and worker now require Lean 4.37.0 and build against lean-rs 0.16.0 and lean-semantic-search 0.13.0.
   Worker protocol 15 is unchanged. Run `install` again to build the worker, host shims and proof-search runtime for
   the new toolchain. Projects on Lean 4.36.0 should stay on 0.21.0. See
-  [upgrading to 0.22](https://github.com/jcreinhold/lean-host-mcp/blob/main/docs/operations.md#upgrading-to-022).
+  [upgrading to 0.22](https://github.com/jcreinhold/lean-host-mcp/blob/v0.22.0/docs/operations.md#upgrading-to-022).
 - On first open the server upgrades `requests.sqlite3` from schema version 1 to version 2. Existing rows keep their
   deadlines. Version 0.21 refuses the upgraded database. Use a separate store if you need to return to 0.21.
 - Rust callers constructing `RequestSettings` by literal must supply `check_wait`. Set it to `None` for the old
@@ -1259,7 +1261,8 @@ Version 0.16.0 stopped in CI before publication. This release includes its chang
 
 - Pre-1.0: minor versions may carry breaking changes; patch releases stay compatible.
 
-[Unreleased]: https://github.com/jcreinhold/lean-host-mcp/compare/v0.21.0...HEAD
+[Unreleased]: https://github.com/jcreinhold/lean-host-mcp/compare/v0.22.0...HEAD
+[0.22.0]: https://github.com/jcreinhold/lean-host-mcp/compare/v0.21.0...v0.22.0
 [0.21.0]: https://github.com/jcreinhold/lean-host-mcp/compare/v0.20.0...v0.21.0
 [0.20.0]: https://github.com/jcreinhold/lean-host-mcp/compare/v0.19.1...v0.20.0
 [0.19.1]: https://github.com/jcreinhold/lean-host-mcp/compare/v0.19.0...v0.19.1
