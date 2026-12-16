@@ -14,7 +14,7 @@
 //! shim deployment file checks run Lean from. Set `LEAN_HOST_MCP_TEST_FIXTURE`
 //! or `LEAN_SYSROOT`, and `LEAN_HOST_MCP_WORKERS_DIR` to a directory that
 //! `lean-host-mcp install-worker --workers-dir` wrote, to run it on a chain
-//! project (`support::chain`). To run the same clients against a running server, with
+//! project (`chain`). To run the same clients against a running server, with
 //! no edits or kills, set `LEAN_HOST_MCP_MANY_CLIENTS_URL` to its endpoint,
 //! `LEAN_HOST_MCP_MANY_CLIENTS_ROOT` to its Lake root, and
 //! `LEAN_HOST_MCP_MANY_CLIENTS_FILES` and `LEAN_HOST_MCP_MANY_CLIENTS_MODULES`
@@ -22,18 +22,21 @@
 
 #![cfg(unix)]
 
+pub mod chain;
+pub mod http;
+pub mod support;
+
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
-use lean_host_mcp_test_support as support;
+use chain::chain_project;
+use http::{Client, Launch, Scratch, Server};
 use parking_lot::Mutex;
 use serde_json::{Value, json};
 use support::TestResult;
-use support::chain::chain_project;
-use support::http::{self, Client, Launch, Scratch, Server};
 use tokio::task::JoinHandle;
 
 /// The server binary Cargo built for this test run.

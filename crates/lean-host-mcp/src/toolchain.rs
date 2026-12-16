@@ -149,6 +149,15 @@ impl ToolchainId {
     /// Parse from a `lean-toolchain` line. Accepts the elan-style
     /// `leanprover/lean4:<id>` and the bare `<id>` short form.
     ///
+    /// ```
+    /// use lean_host_mcp::ToolchainId;
+    ///
+    /// let pin = ToolchainId::parse("leanprover/lean4:v4.37.0\n")?;
+    /// assert_eq!(pin.as_str(), "v4.37.0");
+    /// assert_eq!(pin, ToolchainId::parse("v4.37.0")?);
+    /// # Ok::<(), lean_host_mcp::toolchain::ToolchainError>(())
+    /// ```
+    ///
     /// # Errors
     ///
     /// [`ToolchainError::UnparseableToolchainString`] if the input is

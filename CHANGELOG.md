@@ -9,13 +9,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- Package the integration tests with their shared helpers so Cargo includes all 14 test targets in the server archive.
+  The suites that use the repository's Lean fixture still need a checkout.
+- Add runnable examples for toolchain pins and worker records. The locked dependency graph now uses one version of
+  `syn`.
+
 ## [0.22.0] - 2026-12-15
 
 ### Breaking
 
-- The server and worker now require Lean 4.37.0 and build against lean-rs 0.16.0 and lean-semantic-search 0.13.0.
-  Worker protocol 15 is unchanged. Run `install` again to build the worker, host shims and proof-search runtime for
-  the new toolchain. Projects on Lean 4.36.0 should stay on 0.21.0. See
+- The server and worker now require Lean 4.37.0 and build against lean-rs 0.16.0 and lean-semantic-search 0.13.0. Worker
+  protocol 15 is unchanged. Run `install` again to build the worker, host shims and proof-search runtime for the new
+  toolchain. Projects on Lean 4.36.0 should stay on 0.21.0. See
   [upgrading to 0.22](https://github.com/jcreinhold/lean-host-mcp/blob/v0.22.0/docs/operations.md#upgrading-to-022).
 - On first open the server upgrades `requests.sqlite3` from schema version 1 to version 2. Existing rows keep their
   deadlines. Version 0.21 refuses the upgraded database. Use a separate store if you need to return to 0.21.

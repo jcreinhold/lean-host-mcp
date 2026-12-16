@@ -5,5 +5,5 @@ debug = "line-tables-only"
 debug = false
 
 [profile.debugging]
-inherits = "dev"
 debug = true
+inherits = "dev"

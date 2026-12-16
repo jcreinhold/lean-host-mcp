@@ -7,23 +7,26 @@
 //! server killed while a worker starts that leaves the next server every
 //! worker slot.
 //!
-//! The tests are ignored: each builds a chain project (`support::chain`) and
+//! The tests are ignored: each builds a chain project (`chain`) and
 //! needs an installed worker. Set `LEAN_HOST_MCP_TEST_FIXTURE` or
 //! `LEAN_SYSROOT`, and `LEAN_HOST_MCP_WORKERS_DIR` to a directory that
 //! `lean-host-mcp install-worker --workers-dir` wrote.
 
 #![cfg(unix)]
 
+pub mod chain;
+pub mod http;
+pub mod support;
+
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use lean_host_mcp_test_support as support;
+use chain::{Chain, chain_project};
+use http::{Client, Launch, Scratch, Server};
 use serde_json::{Value, json};
 use support::TestResult;
-use support::chain::{Chain, chain_project};
-use support::http::{self, Client, Launch, Scratch, Server};
 use tokio::task::JoinHandle;
 
 /// The server binary Cargo built for this test run.

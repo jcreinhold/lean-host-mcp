@@ -3,22 +3,25 @@
 //!
 //! The tests without `#[ignore]` serve a Lake project with no Lean code; their
 //! calls need no worker. The ignored tests build and check a chain project
-//! (`support::chain`); set `LEAN_HOST_MCP_TEST_FIXTURE` or `LEAN_SYSROOT` to
+//! (`chain`); set `LEAN_HOST_MCP_TEST_FIXTURE` or `LEAN_SYSROOT` to
 //! run them, one at a time. The tests that check files also need
 //! `LEAN_HOST_MCP_WORKERS_DIR` to name an installed worker.
 
 #![cfg(unix)]
+
+pub mod chain;
+pub mod http;
+pub mod support;
 
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use lean_host_mcp_test_support as support;
+use chain::{Chain, chain_project};
+use http::{Client, Launch, Process, Scratch, Server};
 use serde_json::{Value, json};
 use support::TestResult;
-use support::chain::{Chain, chain_project};
-use support::http::{self, Client, Launch, Process, Scratch, Server};
 
 /// The server binary Cargo built for this test run.
 const SERVER: &str = env!("CARGO_BIN_EXE_lean-host-mcp");

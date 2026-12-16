@@ -9,8 +9,8 @@ toolchain=$(cat fixtures/lean/lean-toolchain)
 elan_bin="$HOME/.elan/bin"
 export PATH="$elan_bin:$PATH"
 if [[ ! -x "$elan_bin/elan" ]]; then
-    curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh |
-        sh -s -- -y --no-modify-path --default-toolchain none
+	curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh |
+		sh -s -- -y --no-modify-path --default-toolchain none
 fi
 "$elan_bin/elan" toolchain install "$toolchain"
 prefix=$(scripts/fixture-lean-prefix.sh)

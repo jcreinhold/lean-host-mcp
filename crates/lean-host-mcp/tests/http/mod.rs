@@ -20,7 +20,7 @@ use tokio::io::{AsyncBufReadExt as _, BufReader};
 use tokio::process::{Child, ChildStderr, Command};
 use tokio::sync::watch;
 
-use super::TestResult;
+use super::support::TestResult;
 
 /// The protocol the client speaks: one HTTP request per call, no session.
 const PROTOCOL: &str = "2026-07-28";
@@ -146,7 +146,7 @@ impl Server {
         }
         // The server inherits the caller's `LEAN_HOST_MCP_WORKERS_DIR`. The
         // suites that start workers require it: see
-        // `super::installed_workers_dir`.
+        // `super::support::installed_workers_dir`.
         for (name, value) in &launch.envs {
             command.env(name, value);
         }

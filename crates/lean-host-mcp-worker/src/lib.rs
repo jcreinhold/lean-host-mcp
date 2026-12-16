@@ -135,6 +135,19 @@ impl Deployment {
 
 /// The bytes of the record in `generation`.
 ///
+/// Read a field the server records alongside the deployment.
+///
+/// ```
+/// use lean_host_mcp_worker::{read_record, RECORD_FILE_NAME};
+///
+/// let generation = tempfile::tempdir()?;
+/// std::fs::write(generation.path().join(RECORD_FILE_NAME), br#"{"toolchain":"v4.37.0"}"#)?;
+/// let bytes = read_record(generation.path())?;
+/// let record: serde_json::Value = serde_json::from_slice(&bytes)?;
+/// assert_eq!(record["toolchain"], "v4.37.0");
+/// # Ok::<(), std::io::Error>(())
+/// ```
+///
 /// # Errors
 ///
 /// Fails when the record cannot be read or is larger than 1 MiB.

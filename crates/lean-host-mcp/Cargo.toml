@@ -3,8 +3,6 @@ authors.workspace = true
 categories = ["development-tools"]
 description = "MCP server hosting Lean 4 via a supervised lean-rs-worker child"
 edition.workspace = true
-# The integration suites use lean-host-mcp-test-support, which is not published, and fixtures outside this crate.
-exclude = ["tests/"]
 keywords = ["lean", "lean4", "mcp", "theorem-proving"]
 license.workspace = true
 name = "lean-host-mcp"
@@ -95,11 +93,9 @@ rustix = { version = "1", features = ["event", "fs", "process"] }
 
 [dev-dependencies]
 criterion = { version = "0.8", features = ["html_reports"] }
-# Unpublished: with no version, Cargo leaves it out of the published manifest.
-lean-host-mcp-test-support = { path = "../lean-host-mcp-test-support" }
 reqwest = { version = "0.13", default-features = false }
 serial_test = "4"
-tokio = { version = "1", features = ["process", "test-util"] }
+tokio = { version = "1", features = ["io-util", "process", "test-util"] }
 
 [lints]
 workspace = true

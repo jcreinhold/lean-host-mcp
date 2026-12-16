@@ -2,15 +2,17 @@
 //! sees a dependency that `lean_build` rebuilt.
 //! Set `LEAN_HOST_MCP_TEST_FIXTURE` or `LEAN_SYSROOT` and install its matching worker.
 
+pub mod chain;
+pub mod support;
+
+use chain::{Chain, chain_project};
 use lean_host_mcp::build::BuildRequest;
 use lean_host_mcp::tools::build::lean_build;
 use lean_host_mcp::tools::semantic::{SemanticResponse, SemanticToolRequest, lean_status};
 use lean_host_mcp::tools::{ToolConfig, ToolContext, as_call};
 use lean_host_mcp::{BrokerConfig, ProjectBroker, ProjectRuntimeConfig};
-use lean_host_mcp_test_support as support;
 use serde_json::{Value, json};
 use support::TestResult;
-use support::chain::{Chain, chain_project};
 
 /// Change the dependency and rebuild it through the server, which stops the
 /// workers that loaded the old build.

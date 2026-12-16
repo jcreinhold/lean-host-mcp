@@ -2,6 +2,8 @@
 
 #![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used, clippy::indexing_slicing)]
 
+pub mod support;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 use std::net::{SocketAddr, TcpListener};
@@ -11,7 +13,6 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
-use lean_host_mcp_test_support as support;
 use reqwest::header::HeaderMap;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -1415,7 +1416,7 @@ impl HttpMcpServer {
             .stdout(Stdio::null())
             .stderr(Stdio::piped());
         // The server inherits the caller's `LEAN_HOST_MCP_WORKERS_DIR`, as in
-        // `support::http`. The tests that start workers need it to name an
+        // `tests/http`. The tests that start workers need it to name an
         // installed one: see `support::installed_workers_dir`.
         for (key, value) in args {
             command.arg(key).arg(value);

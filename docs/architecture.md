@@ -386,9 +386,9 @@ file or a shared library, or compares two file times. The outline's comparison i
 `ilean.rs` reads the `.ilean` indexes that `lake build` writes, without a worker. Project-scope
 `lean_lookup(kind="references")` reads them instead of elaborating every source, and the declaration outline adds an
 index's declarations to a source outline. The reader accepts only version 6 (`Lean/Server/References.lean`). In the JSON
-`references` array, Lean alternates each identifier with its reference info. The reader matches constants by exact
-name, skips local variables and decodes locations only for matches (`Lean/Data/Lsp/Internal.lean`). Callers hold the
-project's read turn, so no build writes an index while it is read.
+`references` array, Lean alternates each identifier with its reference info. The reader matches constants by exact name,
+skips local variables and decodes locations only for matches (`Lean/Data/Lsp/Internal.lean`). Callers hold the project's
+read turn, so no build writes an index while it is read.
 
 A reference reply reads every index in the root package's import directory, the last import root, and counts each index
 it cannot read. Lake writes each dependency's indexes under that dependency's own root, so the scan reads none of them.
@@ -441,11 +441,10 @@ the rows an earlier server left, once the server holds the store.
 
 `runtime.request_timeout_millis` normally covers project admission, option lookup, opening, mailbox admission and the
 wait behind earlier jobs. If `requests.check_wait_secs` is set, a named check waits for its project read turn under that
-separate deadline. The insert records that deadline and the execution budget together. Builds, checks without a
-separate wait and rows from schema version 1 have a null budget and keep their submission deadline. On admission a
-single SQLite update records the start, applies any stored budget and returns the deadline the runner uses. The
-runner holds the same read turn and cancellation scope through the tool call. Recovery uses the original policy even
-if the settings changed.
+separate deadline. The insert records that deadline and the execution budget together. Builds, checks without a separate
+wait and rows from schema version 1 have a null budget and keep their submission deadline. On admission a single SQLite
+update records the start, applies any stored budget and returns the deadline the runner uses. The runner holds the same
+read turn and cancellation scope through the tool call. Recovery uses the original policy even if the settings changed.
 Worker operation timeouts are separate. An expired queued job returns `queue_wait_timeout` and never runs: the actor and
 the caller share one start-or-expire decision. Once a job starts, the worker's limits apply. Cancelling a running job
 waits for the worker's cleanup reply. Dropping the caller's future also cancels, and the actor keeps the slot until

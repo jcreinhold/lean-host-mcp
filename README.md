@@ -67,8 +67,9 @@ it starts. The [tool catalog](docs/tool-catalog.md) gives every tool and reply.
 [Upgrade the server and its workers together](docs/operations.md#upgrading-to-022). For Lean 4.36.0, keep both at
 0.21.0. For Lean 4.30.0 through 4.35.0, keep both at 0.20.0.
 
-The server, `install` and `install-worker` take their supported Lean versions from `lean_toolchain::SUPPORTED_TOOLCHAINS`
-in [`lean-rs-abi`](https://github.com/jcreinhold/lean-rs/blob/main/crates/lean-rs-abi/src/supported.rs). They refuse a
+The server, `install` and `install-worker` take their supported Lean versions from
+`lean_toolchain::SUPPORTED_TOOLCHAINS` in
+[`lean-rs-abi`](https://github.com/jcreinhold/lean-rs/blob/main/crates/lean-rs-abi/src/supported.rs). They refuse a
 numbered pin outside that window and name the nearest supported release.
 
 ## Documentation

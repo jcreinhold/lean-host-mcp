@@ -9,12 +9,12 @@ CDPATH='' cd -- "$(dirname -- "$0")/.."
 source scripts/local-sdk.sh
 release=false
 if [[ ${1:-} == --release ]]; then
-    release=true
-    shift
+	release=true
+	shift
 fi
 if [[ $# != 0 ]]; then
-    printf 'Usage: %s [--release]\n' "$0" >&2
-    exit 2
+	printf 'Usage: %s [--release]\n' "$0" >&2
+	exit 2
 fi
 toolchain=$(cat fixtures/lean/lean-toolchain)
 id=${toolchain##*:}
@@ -22,8 +22,8 @@ LEAN_SYSROOT=$(scripts/fixture-lean-prefix.sh)
 export LEAN_SYSROOT
 CARGO_TARGET_DIR=$(cargo metadata --locked --no-deps --format-version 1 | python3 -c 'import json,sys; print(json.load(sys.stdin)["target_directory"])')
 if [[ $CARGO_TARGET_DIR != /* ]]; then
-    printf 'Cargo target directory must be absolute: %s\n' "$CARGO_TARGET_DIR" >&2
-    exit 1
+	printf 'Cargo target directory must be absolute: %s\n' "$CARGO_TARGET_DIR" >&2
+	exit 1
 fi
 export CARGO_TARGET_DIR
 version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml","rb"))["workspace"]["package"]["version"])')
@@ -34,15 +34,14 @@ export TMPDIR="$scratch/tmp"
 export LEAN_HOST_MCP_SEMANTIC_CACHE_DIR="$scratch/semantic-cache"
 mkdir -p "$LEAN_HOST_MCP_SEMANTIC_CACHE_DIR" "$TMPDIR" "$scratch/cache"
 # Verify the actual archives below with the dependency locks they ship. A checkout's crates are not
-# published yet, so the archives can only be made against it. Name the two published crates: Cargo
-# cannot package the unpublished test helper, whose path dependency has no version.
+# published yet, so the archives can only be made against it.
 local_sdk_enable "$scratch"
 local_sdk_cargo package -p lean-host-mcp-worker -p lean-host-mcp --no-verify
 archives="$CARGO_TARGET_DIR/package"
 pair="$scratch/archives"
 mkdir "$pair"
 for package in lean-host-mcp lean-host-mcp-worker; do
-    tar -xzf "$archives/$package-$version.crate" -C "$pair"
+	tar -xzf "$archives/$package-$version.crate" -C "$pair"
 done
 parent_manifest="$pair/lean-host-mcp-$version/Cargo.toml"
 worker_source="$pair/lean-host-mcp-worker-$version"
@@ -99,18 +98,18 @@ local_sdk_check "$pair/Cargo.toml"
 # The source worker installer expects Cargo's native profile directories.
 built_parent="$CARGO_TARGET_DIR/debug/lean-host-mcp"
 if [[ ! -x $built_parent ]]; then
-    printf 'Expected native parent binary at %s\n' "$built_parent" >&2
-    exit 1
+	printf 'Expected native parent binary at %s\n' "$built_parent" >&2
+	exit 1
 fi
 parent="$scratch/shipping-lean-host-mcp"
 cp "$built_parent" "$parent"
 # The packaged parent builds the worker's shims and the bundled Lean
 # capability with plain Lake.
 "$parent" install-worker --toolchain "$id" --workers-dir "$scratch/workers" \
-    --source-dir "$worker_source"
+	--source-dir "$worker_source"
 local_sdk_cargo run --manifest-path "$parent_manifest" --example prepare_semantic_smoke -- \
-    "$LEAN_HOST_MCP_SEMANTIC_CACHE_DIR" "$toolchain" "$LEAN_SYSROOT"
+	"$LEAN_HOST_MCP_SEMANTIC_CACHE_DIR" "$toolchain" "$LEAN_SYSROOT"
 if "$release"; then
-    scripts/check-parent-link.sh "$parent"
-    LEAN_HOST_MCP_STDIO_TEST_WORKERS_DIR="$scratch/workers" scripts/test-installed-stdio.sh --all-targets
+	scripts/check-parent-link.sh "$parent"
+	LEAN_HOST_MCP_STDIO_TEST_WORKERS_DIR="$scratch/workers" scripts/test-installed-stdio.sh --all-targets
 fi

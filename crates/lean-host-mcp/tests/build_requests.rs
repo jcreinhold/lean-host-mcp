@@ -5,21 +5,23 @@
 //! `LEAN_SYSROOT` to run them; the tests that check files also need a worker
 //! installed for the fixture's toolchain.
 
+pub mod chain;
+pub mod support;
+
 use std::collections::BTreeMap;
 use std::fs;
 use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
+use chain::{Chain, chain_project};
 use lean_host_mcp::build::{BuildOutcome, BuildRequest, BuildState};
 use lean_host_mcp::tools::build::{ImportsError, ImportsReply, ImportsRequest, lean_build, lean_imports};
 use lean_host_mcp::tools::semantic::{SemanticResponse, SemanticToolRequest, lean_status, lean_trial, lean_verify};
 use lean_host_mcp::tools::{ToolConfig, ToolContext, as_call};
 use lean_host_mcp::{BrokerConfig, ProjectBroker, ProjectRuntimeConfig, TrustStatus};
-use lean_host_mcp_test_support as support;
 use serde_json::{Value, json};
 use support::TestResult;
-use support::chain::{Chain, chain_project};
 
 /// The recipes the tests run. The guard checks that the dependency is built.
 const CONFIG: &str = r#"
