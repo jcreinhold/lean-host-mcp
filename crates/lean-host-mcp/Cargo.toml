@@ -76,6 +76,7 @@ uuid = { version = "1", features = ["v4"] }
 walkdir = "2"
 
 lean-host-mcp-worker.workspace = true
+lean-rs-host-contract.workspace = true
 lean-rs-worker-parent.workspace = true
 lean-rs-worker-protocol.workspace = true
 lean-semantic-search-contract.workspace = true

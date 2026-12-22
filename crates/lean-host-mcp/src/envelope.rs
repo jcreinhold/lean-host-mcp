@@ -102,7 +102,9 @@ impl ElaborationOptions {
                     (name.clone(), value)
                 })
                 .collect(),
-            effective_max_heartbeats: options.heartbeat_limit.min(lean_toolchain::LEAN_HEARTBEAT_LIMIT_MAX),
+            effective_max_heartbeats: options
+                .heartbeat_limit
+                .min(lean_rs_host_contract::LEAN_HEARTBEAT_LIMIT_MAX),
         }
     }
 }
@@ -557,7 +559,7 @@ mod tests {
         );
         assert_eq!(
             value.pointer("/effective_max_heartbeats"),
-            Some(&serde_json::json!(lean_toolchain::LEAN_HEARTBEAT_LIMIT_MAX))
+            Some(&serde_json::json!(lean_rs_host_contract::LEAN_HEARTBEAT_LIMIT_MAX))
         );
     }
 }

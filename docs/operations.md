@@ -239,6 +239,14 @@ server whose parent changed, the listing suggests `kill -TERM <pid>` for that ex
 
 ## Upgrade
 
+### Upgrading to 0.23
+
+For a project on 0.22, keep Lean 4.37.0 and the current store. Stop the server and any project build, then run
+`lean-host-mcp install --lake-root PROJECT` with the 0.23 binary. This installs the matching worker and shims and
+prepares semantic search 0.14.0. Restart the installed server. The MCP tools and worker protocol 15 are unchanged.
+
+For a project on an earlier release, read the [database migration notes](#upgrading-to-022) before opening its store.
+
 ### Upgrading to 0.22
 
 Version 0.22 supports only Lean 4.37.0. If the project still pins Lean 4.36.0, keep the 0.21 server and worker. For Lean

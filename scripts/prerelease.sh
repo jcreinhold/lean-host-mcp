@@ -124,14 +124,8 @@ run_gate "cargo doc --locked -p lean-host-mcp --no-deps (-D warnings)" \
 run_gate "cargo doc --locked -p lean-host-mcp-worker --no-deps (-D warnings)" \
 	env RUSTDOCFLAGS="-D warnings" cargo doc --locked -p lean-host-mcp-worker --no-deps
 
-# Build and test PER-MEMBER. A build selecting both workspace members
-# unifies the `lean-rs-sys` feature set across the
-# parent and worker crates, silently re-linking `libleanshared` into the
-# parent (AGENTS.md "Build and validation"). That both violates the
-# parent ⊥ libleanshared invariant and makes the parent's own test binary
-# unrunnable — it references `@rpath/libleanshared.dylib` with no rpath to
-# find it. Scoping to `-p` keeps the parent on `lean-rs-sys` metadata-only,
-# so its tests run on any machine without the dylib on the loader path.
+# Build separately so Cargo keeps the worker's native-worker feature off
+# in the parent. Only the worker binary may link libleanshared.
 run_gate "cargo build --locked -p lean-host-mcp --all-targets" \
 	cargo build --locked -p lean-host-mcp --all-targets
 

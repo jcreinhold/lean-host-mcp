@@ -13,17 +13,17 @@
 //! compiled code this process runs: the release's or the shims'. It refuses
 //! project libraries, plugins, terms, kernel requests and worker commands.
 use lean_host_mcp_worker::{Deployment, SHIMS_DIR, SMOKE_IMPORT_ROOT, invalid_data};
-use lean_rs::host_bridge::{
+use lean_rs::module::{LeanLibrary, LeanModuleInitializer};
+use lean_rs::{LeanResult, LeanRuntime};
+use lean_rs_host::host::LeanPreparedHostArtifacts;
+use lean_rs_host_native::host_bridge::{
     HostCachedModuleBatch, HostModuleBatch, HostModuleQuery, HostSourceOptions, TrustedHostKernelRequest,
     TrustedHostTerm, TrustedModuleSource,
     module_requests::{DeclarationVerificationBatchRequest, DeclarationVerificationRequest, ProofAttemptRequest},
 };
-use lean_rs::module::{
-    AuthorizedWorkerSnapshot, HostImportOptions, LeanLibrary, LeanModuleInitializer, LoadedHostArtifacts,
-    TrustedHostCapability, TrustedHostImports,
+use lean_rs_host_native::module::{
+    AuthorizedWorkerSnapshot, HostImportOptions, LoadedHostArtifacts, TrustedHostCapability, TrustedHostImports,
 };
-use lean_rs::{LeanResult, LeanRuntime};
-use lean_rs_host::host::LeanPreparedHostArtifacts;
 use lean_rs_worker_child::{WorkerAuthority, WorkerManifestRead, WorkerSourceContext};
 use lean_rs_worker_protocol::WORKER_APPLICATION_INPUT_ENV;
 use lean_rs_worker_protocol::types::LeanWorkerPreparedHostArtifacts;
@@ -55,10 +55,10 @@ pub(super) struct Installed {
     refusal: Option<io::Error>,
 }
 pub(super) fn deny() -> lean_rs::LeanError {
-    lean_rs::error::host_internal("request outside this worker's project deployment")
+    lean_rs_host_native::support::host_internal("request outside this worker's project deployment")
 }
 fn refuse(error: &io::Error) -> lean_rs::LeanError {
-    lean_rs::error::host_internal(format!("request refused: {error}"))
+    lean_rs_host_native::support::host_internal(format!("request refused: {error}"))
 }
 pub(super) fn digest(path: &Path) -> io::Result<String> {
     if path.canonicalize()? != path || !path.is_file() {
@@ -393,7 +393,7 @@ impl WorkerAuthority for Installed {
     ) -> LeanResult<TrustedHostImports<'static, 'c>> {
         self.admit()?;
         if paths != self.paths {
-            return Err(lean_rs::error::host_internal(
+            return Err(lean_rs_host_native::support::host_internal(
                 "import roots differ from this worker's launch roots",
             ));
         }

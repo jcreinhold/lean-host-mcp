@@ -1,14 +1,14 @@
 # lean-host-mcp
 
-An MCP server that runs one Lake project's Lean elaborator and kernel in supervised worker children through lean-rs. The
+An MCP server that runs one Lake project's Lean elaborator and kernel in supervised worker children through lean-rs-host. The
 [README](README.md) covers setup and versions, the [tool catalog](docs/tool-catalog.md) the public contract,
 [operations](docs/operations.md) running the server, and [architecture](docs/architecture.md) the requirements, the
 owners and each invariant with its test.
 
 ## Build and test
 
-Build each member with `-p`: `cargo build --workspace` unifies the `lean-rs-sys` features and links `libleanshared` into
-the parent. Clippy links nothing, so `--workspace` is safe there.
+Build each member with `-p`: `cargo build --workspace` can enable the worker's `native-worker` feature in the parent
+and link `libleanshared` there. Clippy links nothing, so `--workspace` is safe there.
 
 ```sh
 cargo build --locked -p lean-host-mcp
@@ -97,7 +97,7 @@ workload against one server and reports whether residue grows with the number of
 - RSS is telemetry only: add no RSS or request-count restart limit. Import count is not a sizing unit either; the import
   backstop only covers statistics that read zero. Keep the heap ceiling derived from the residue budget, not a fixed
   cap. Keep the pool size and the residue budget apart, and tie reuse hints and `imports_seen` to the pool size. Keep
-  the guard against cycling with no work between, and leave lost children and the restart limit to the lean-rs
+  the guard against cycling with no work between, and leave lost children and the restart limit to the lean-rs-host
   supervisor: never open a new supervisor to get around a full restart window.
 
 ## Contracts and upkeep
@@ -120,9 +120,9 @@ Version by semver. While the version is 0.x, a breaking change to the tools, the
 bumps the minor version; any other change bumps the patch version. Record each change in `CHANGELOG.md`: history lives
 there and in Git, not in the docs.
 
-Test a change that spans lean-rs or lean-semantic-search and this repository together before you push or tag. Use
-temporary `[patch.crates-io]` overrides; both installed-worker scripts take `LEAN_RS_CHECKOUT` and
-`LEAN_SEMANTIC_SEARCH_CHECKOUT` and build the worker and server from those checkouts. Check the resolved crates with
+Test changes across repositories together before you push or tag. Both installed-worker scripts take
+`LEAN_RS_CHECKOUT` for bindings, `LEAN_RS_HOST_CHECKOUT` for host and worker crates, and
+`LEAN_SEMANTIC_SEARCH_CHECKOUT` for search. Set only the checkouts under test. Check the resolved crates with
 `cargo metadata --format-version 1`, then run the affected Lean operation and `scripts/prerelease.sh`. Do not publish a
 crate just to test it here, and do not commit local paths or an override lockfile. Once the whole change passes, release
 upstream first and pin the published versions. The release and toolchain-bump skills in `.claude/skills/`, with aliases

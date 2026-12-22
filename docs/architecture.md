@@ -25,7 +25,8 @@ worker is not a sandbox: Lean code that a check runs can do IO with the server u
 
 | Package | Owns | Never holds |
 | --- | --- | --- |
-| lean-rs | Running Lean from Rust: load a toolchain, import, elaborate, evaluate; worker children that exit when their parent dies; asking Lake for paths | Locks between processes; a consumer's names or policy; ranking |
+| lean-rs | Runtime entry, checked calls, loading libraries and asking Lake for paths | Prover sessions and worker supervision |
+| lean-rs-host | Prover sessions, trusted imports, the shim contract and supervised worker children | A consumer's names or policy, search and ranking |
 | lean-host-mcp | One checkout: the order of checks and builds, the worker pool and its limits, every `lake` and `lean` run, the MCP tools, named requests | Lean runtime mechanics; search logic; answers Lake gives |
 | lean-semantic-search | Search: extraction, declaration ids, ranking, its Lean runtime and the driver that runs it | Locks; when to build; reply shapes |
 | Lake | What to build and in which order, where outputs live, whether they are current, each file's options |  |
@@ -46,7 +47,7 @@ crates/lean-host-mcp/src/
                            lean_build and lean_imports; source_input.rs reads a client's file once;
                            request_aliases.rs maps request synonyms
   envelope.rs, trust.rs    the internal envelope and its { data, errors, trust } projection; trust facts
-  projections.rs           MCP projections of lean-rs worker types
+  projections.rs           MCP projections of lean-rs-host worker types
   broker.rs                ProjectBroker: the served root, worker slots, short-run permits, idle retirement
   broker/control.rs        activity snapshots for lean_runtime
   broker/host_artifacts.rs the installed shims a worker reads before it opens
@@ -261,7 +262,7 @@ worker, and builds stop workers first. As a backstop, each job carries the finis
 count above the one under which the live generation first loaded imports cycles the worker before the job as
 `artifacts_rebuilt` and drops every pooled profile.
 
-**Restarts.** The lean-rs supervisor replaces a lost child itself and counts each abnormal restart: a timeout, a
+**Restarts.** The lean-rs-host supervisor replaces a lost child itself and counts each abnormal restart: a timeout, a
 cancellation, a child that exited or aborted, a lost session, a failed request or a failed start. Once
 `runtime.worker_restart_limit` of them fall within `runtime.worker_restart_window_secs`, it refuses the next: the worker
 stays down, calls fail retryable with `retry_after_millis`, and `lean_status` reports `restart_retry_after_millis` until
@@ -285,7 +286,7 @@ and background cycling all count as activity (`broker/control.rs`).
 | --- | --- |
 | Workers stay within `max_workers` and `max_workers_per_project` while checks, trials and builds share a project. | `tests/many_clients.rs`: `many_clients_share_one_project`; `broker.rs`: `same_project_workers_share_capacity_and_stop_together` |
 | Slot waiters go in arrival order, and a cancelled waiter takes no slot. | `broker.rs`: `capacity_waiters_are_fifo_and_cancelled_waiters_do_not_steal_slots` |
-| No slot returns while its worker may live. | `worker_retirement.rs`: `late_retirement_waits_for_ordinary_and_companion_child_and_releases_once`, `cleanup_thread_creation_failure_keeps_tracker_and_permit_for_later_poll`; `broker.rs`: `shutdown_interrupts_retirement_wait_without_unconfirmed_slot_release`; lean-rs `lean-rs-worker-parent/tests/worker_shutdown.rs` |
+| No slot returns while its worker may live. | `worker_retirement.rs`: `late_retirement_waits_for_ordinary_and_companion_child_and_releases_once`, `cleanup_thread_creation_failure_keeps_tracker_and_permit_for_later_poll`; `broker.rs`: `shutdown_interrupts_retirement_wait_without_unconfirmed_slot_release`; lean-rs-host `lean-rs-worker-parent/tests/worker_shutdown.rs` |
 | A call that names another root, or a root without a lakefile, is refused before Lake runs. | `broker.rs`: `native_calls_refuse_every_root_but_the_served_one_before_options`; `tests/resolution.rs`: `explicit_hint_naming_another_root_is_refused`, `a_broker_without_a_root_refuses_every_hint`, `a_root_without_a_lakefile_is_not_a_lake_project` |
 | A worker opens only from a ready generation, and each hard verdict names the install command. | `toolchain.rs`: `out_of_window_pin_is_unsupported_before_install_check`, `protocol_mismatch_is_a_hard_incompatibility`, `forged_mismatching_digest_is_stale`, `a_record_without_a_smoke_verdict_is_unusable`, `layouts_an_older_release_made_are_not_installed`, `package_version_skew_is_ready_when_protocol_is_compatible`, `install_fix_is_one_shell_command`, `missing_worker_names_the_toolchain_and_directory`; `server.rs`: `incompatible_worker_is_nonretryable_with_exact_recovery_command` |
 | A session serves only when the worker has every host binding it needs. | `runtime_compatibility.rs`: `missing_or_incompatible_binding_prevents_body_execution` |
@@ -301,8 +302,8 @@ and background cycling all count as activity (`broker/control.rs`).
 | Repeated calls on held import profiles never recycle the worker; a project under its soft budget never cycles for residue, and an idle one over it cycles between calls. | `tests/smoke_perf.rs`: `repeated_calls_on_one_import_profile_never_recycle_the_worker`, `alternating_import_profiles_reuse_pooled_sessions_and_never_recycle`; `tests/e2e.rs`: `a_project_under_its_soft_budget_never_cycles_for_residue`, `an_idle_project_over_its_soft_budget_cycles_between_calls` |
 | A sweep of changed files recycles only on its residue budget, and the recycle comes before Lean's heap ceiling aborts the child. | `tests/kanproofs_eval.rs`: `a_changed_file_sweep_recycles_only_on_its_residue_budget`, `the_residue_recycle_reaches_the_child_before_the_heap_ceiling_aborts_it` |
 | Lifecycle polls keep healthy idle workers warm without health calls and cycle a quiet actor at most once per quiet period. | `project/receipt_tests.rs`: `lifecycle_polls_keep_healthy_idle_workers_warm_without_health_rpcs`, `lifecycle_ticks_preserve_residue_quiescence_and_one_cycle_per_quiet_period` |
-| Only the server's own cycles and the supervisor's planned ones are planned, and planned cycles do not count toward the abnormal-restart limit. | `project/restart.rs`: `only_the_servers_own_cycles_are_planned`, `a_failure_the_supervisor_restarts_for_has_the_supervisors_name`, `a_supervisor_restart_keeps_its_name_class_and_description`; lean-rs `lean-rs-worker-parent/tests/worker_shutdown.rs`: `planned_restarts_do_not_use_the_restart_window` |
-| A full restart window keeps the worker down and says for how long, and the worker starts again once the window clears. | `project/receipt_tests.rs`: `a_full_restart_window_keeps_the_worker_down_and_says_for_how_long`; lean-rs `lean-rs-worker-parent/tests/worker_shutdown.rs`: `exhausted_worker_starts_again_after_the_window` |
+| Only the server's own cycles and the supervisor's planned ones are planned, and planned cycles do not count toward the abnormal-restart limit. | `project/restart.rs`: `only_the_servers_own_cycles_are_planned`, `a_failure_the_supervisor_restarts_for_has_the_supervisors_name`, `a_supervisor_restart_keeps_its_name_class_and_description`; lean-rs-host `lean-rs-worker-parent/tests/worker_shutdown.rs`: `planned_restarts_do_not_use_the_restart_window` |
+| A full restart window keeps the worker down and says for how long, and the worker starts again once the window clears. | `project/receipt_tests.rs`: `a_full_restart_window_keeps_the_worker_down_and_says_for_how_long`; lean-rs-host `lean-rs-worker-parent/tests/worker_shutdown.rs`: `exhausted_worker_starts_again_after_the_window` |
 | A child that dies while idle is replaced once by the next call, which counts the replacement, and no cached answer outlives it. | `project/receipt_tests.rs`: `idle_worker_death_is_replaced_by_the_next_call` |
 | A job whose read turn follows a newer build replaces the worker once, and an unchanged query sees a rebuilt dependency. | `project/receipt_tests.rs`: `a_build_finished_since_load_replaces_the_worker_once`; `tests/artifact_invalidation.rs`: `unchanged_query_sees_a_rebuilt_dependency` |
 | A worker's death after a call took effect never replays the proof attempt; only a completed final attempt clears a restart or an earlier failure. | `project/receipt_tests.rs`: `abrupt_worker_exit_after_effect_never_replays_actual_proof_attempt`; `tools/proof_action.rs`: `retry_tainted_non_positive_defaults_to_false_and_parses_absent_field`, `taint_retry_surfaces_through_retry_count`; `diagnosis.rs`: `only_a_completed_final_attempt_clears_a_restart_or_earlier_failure` |
@@ -488,7 +489,7 @@ its wait for the cache entry's lock and then both Lake runs together. Each searc
 `LeanSemanticSearchDriver.lean`, as a short run (`broker/semantic_file.rs`) with the runtime's import path on
 `LEAN_PATH`, and the contract crate's `DriverReply::parse` checks the reply before the server reads a row.
 
-`tools/proof_search.rs` runs lean-rs declaration searches in plan order, broad-head searches last, and puts their rows
+`tools/proof_search.rs` runs lean-rs-host declaration searches in plan order, broad-head searches last, and puts their rows
 and the semantic hits in one order with search's `merge_hits`: rows whose name matched exactly, then the semantic hits
 in rank order, then the other rows in search order. Each declaration appears once, at its first place, with all its
 evidence. No score orders the candidates.

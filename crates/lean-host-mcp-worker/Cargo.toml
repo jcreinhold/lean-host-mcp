@@ -17,11 +17,12 @@ required-features = ["native-worker"]
 
 [features]
 default = ["native-worker"]
-native-worker = ["dep:lean-rs", "dep:lean-rs-host", "dep:lean-rs-worker-child"]
+native-worker = ["dep:lean-rs", "dep:lean-rs-host", "dep:lean-rs-host-native", "dep:lean-rs-worker-child"]
 
 [dependencies]
 lean-rs = { workspace = true, optional = true }
 lean-rs-host = { workspace = true, optional = true }
+lean-rs-host-native = { workspace = true, optional = true }
 lean-rs-worker-child = { workspace = true, optional = true }
 lean-rs-worker-protocol.workspace = true
 lean-toolchain.workspace = true

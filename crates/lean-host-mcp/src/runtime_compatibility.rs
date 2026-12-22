@@ -99,7 +99,7 @@ impl ExpectedContract {
     /// # Errors
     /// Refuses missing or malformed SDK binding identities.
     pub fn compiled() -> Result<Self, String> {
-        Self::new(lean_toolchain::host_shim_abi::expected_checked_bindings())
+        Self::new(lean_rs_host_contract::host_shim_abi::expected_checked_bindings())
     }
 
     /// Instance and package identities intentionally do not affect compatibility.
@@ -397,7 +397,7 @@ mod tests {
         let expected = session_expectation("leanprover/lean4:v4.37.0", None)?;
         assert_eq!(
             expected.checked_host_bindings,
-            lean_toolchain::host_shim_abi::expected_checked_bindings()
+            lean_rs_host_contract::host_shim_abi::expected_checked_bindings()
         );
         assert_eq!(expected.checked_host_bindings.len(), 3);
         let mut actual = LeanWorkerHostRuntimeMetadata {
