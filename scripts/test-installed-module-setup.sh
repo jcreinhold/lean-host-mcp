@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # Package the parent and worker, build and install the pair from the archives, and prepare semantic search with it.
 # With --release, also check the packaged parent's link set and run the stdio suite against the packaged worker.
-# Set LEAN_RS_CHECKOUT or LEAN_SEMANTIC_SEARCH_CHECKOUT to build the pair from those checkouts; release
-# checks leave both unset.
+# See local-sdk.sh for checkout overrides. Release checks use published dependencies.
 set -euo pipefail
 CDPATH='' cd -- "$(dirname -- "$0")/.."
 # shellcheck source=scripts/local-sdk.sh
@@ -59,16 +58,13 @@ cp "$pair/lean-host-mcp-$version/Cargo.lock" "$pair/Cargo.lock"
 # The parent's lock holds only what the worker's library needs, not the Lean
 # runtime its binary links. Add the rest and leave every locked package as it is.
 cargo update --offline --manifest-path "$pair/Cargo.toml" --workspace
-python3 - "$pair" "$version" "$LOCAL_SDK_PREFIXES" <<'PY_LOCK'
+python3 - "$pair" "$version" "$LOCAL_SDK_PACKAGES" <<'PY_LOCK'
 import pathlib
 import sys
 import tomllib
 
-pair, version, patched = pathlib.Path(sys.argv[1]), sys.argv[2], tuple(sys.argv[3].split())
+pair, version, patched = pathlib.Path(sys.argv[1]), sys.argv[2], set(sys.argv[3].split())
 host_names = {"lean-host-mcp", "lean-host-mcp-worker"}
-
-def is_patched(name):
-    return name.startswith(patched)
 
 def read_lock(directory):
     with (directory / "Cargo.lock").open("rb") as stream:
@@ -77,7 +73,7 @@ def read_lock(directory):
 def registry_identities(entries):
     return {
         (p["name"], p["version"], p.get("source"), p.get("checksum"))
-        for p in entries if p["name"] not in host_names and not is_patched(p["name"])
+        for p in entries if p["name"] not in host_names and p["name"] not in patched
     }
 
 published_locks = set().union(*(

@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Run the parent tests with a test-owned installed worker, including its verified shims.
-# Set LEAN_RS_CHECKOUT or LEAN_SEMANTIC_SEARCH_CHECKOUT to build the worker and host from those
-# checkouts; the worker brings the shim sources of the SDK it was built with.
+# See local-sdk.sh for checkout overrides. Release checks use published dependencies.
 set -euo pipefail
 CDPATH='' cd -- "$(dirname -- "$0")/.."
 # shellcheck source=scripts/local-sdk.sh
