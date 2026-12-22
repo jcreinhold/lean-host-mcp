@@ -58,13 +58,13 @@ it starts. The [tool catalog](docs/tool-catalog.md) gives every tool and reply.
 
 | Component | Version |
 | --- | --- |
-| `lean-host-mcp` and `lean-host-mcp-worker` | 0.23.0 |
-| `lean-rs`, `lean-toolchain` and the host and worker crates | 0.17.0 |
-| `lean-semantic-search` | 0.14.0 |
+| `lean-host-mcp` and `lean-host-mcp-worker` | 0.24.0 |
+| `lean-rs`, `lean-toolchain` and the host and worker crates | 0.18.0 |
+| `lean-semantic-search` | 0.15.0 |
 | Worker protocol | 15 |
 | Lean | 4.37.0 |
 
-[Upgrade the server and its workers together](docs/operations.md#upgrading-to-023). For Lean 4.36.0, keep both at
+[Upgrade the server and its workers together](docs/operations.md#upgrading-to-024). For Lean 4.36.0, keep both at
 0.21.0. For Lean 4.30.0 through 4.35.0, keep both at 0.20.0.
 
 The server, `install` and `install-worker` take their supported Lean versions from

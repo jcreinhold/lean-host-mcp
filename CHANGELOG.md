@@ -9,6 +9,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.24.0] - 2026-12-22
+
+### Breaking
+
+- Rust callers that construct `Deployment` must use `LeanWorkerPreparedHostArtifacts` from
+  `lean-rs-worker-protocol` 0.18.0 for the `prepared` field.
+
+### Changed
+
+- The server and worker use lean-rs and lean-rs-host 0.18.0 with semantic search 0.15.0. Lean 4.37.0, worker protocol
+  15 and the MCP tools are unchanged.
+- Run `lean-host-mcp install --lake-root PROJECT` with the new server to rebuild the worker, shims and search runtime.
+
 ## [0.23.0] - 2026-12-21
 
 ### Breaking
@@ -1278,7 +1291,8 @@ Version 0.16.0 stopped in CI before publication. This release includes its chang
 
 - Pre-1.0: minor versions may carry breaking changes; patch releases stay compatible.
 
-[Unreleased]: https://github.com/jcreinhold/lean-host-mcp/compare/v0.23.0...HEAD
+[Unreleased]: https://github.com/jcreinhold/lean-host-mcp/compare/v0.24.0...HEAD
+[0.24.0]: https://github.com/jcreinhold/lean-host-mcp/compare/v0.23.0...v0.24.0
 [0.23.0]: https://github.com/jcreinhold/lean-host-mcp/compare/v0.22.0...v0.23.0
 [0.22.0]: https://github.com/jcreinhold/lean-host-mcp/compare/v0.21.0...v0.22.0
 [0.21.0]: https://github.com/jcreinhold/lean-host-mcp/compare/v0.20.0...v0.21.0
