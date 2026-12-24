@@ -239,6 +239,14 @@ server whose parent changed, the listing suggests `kill -TERM <pid>` for that ex
 
 ## Upgrade
 
+### Upgrading to 0.25
+
+On versions 0.22 through 0.24, keep Lean 4.37.0 and the existing store. Stop the server and any project build, then
+run `lean-host-mcp install --lake-root PROJECT` with the 0.25 binary. This installs the matching worker and shims and
+builds the search runtime for 0.16.0. Restart the installed server.
+
+For earlier versions, read the [database migration notes](#upgrading-to-022) before opening the store.
+
 ### Upgrading to 0.24
 
 For projects on 0.22 or 0.23, keep Lean 4.37.0 and the existing store. Stop the server and any project build. Run
